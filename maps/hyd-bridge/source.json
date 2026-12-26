@@ -50,7 +50,7 @@
     "Some ground roads beside the ends of ramps lose width, because the source gives centrelines but no widths. The build report lists them.",
     "Metro track position is from the source. Its height and piers are estimates. Some spans have no pier, because no clear spot was found between the roads.",
     "Only Cyber Towers, Raidurg station and the cable bridge have their own models. maps/hyd-bridge/landmarks.json says what each is based on. All other fronts are generated.",
-    "Footpaths, trees, signals and signs exist only in the three finished zones. Most are placed by rule, not from a survey."
+    "Footpaths, trees, signals, signs and parked vehicles are mostly placed by rule, not from a survey."
   ],
   "detailZones": [
     {
@@ -59,20 +59,6 @@
       "maxX": 1,
       "minZ": -2,
       "maxZ": 1
-    },
-    {
-      "id": "hitec",
-      "minX": -6,
-      "maxX": -3,
-      "minZ": -10,
-      "maxZ": -7
-    },
-    {
-      "id": "raidurg",
-      "minX": -6,
-      "maxX": -3,
-      "minZ": -6,
-      "maxZ": -3
     }
   ],
   "buildingSources": {
@@ -88,5 +74,6 @@
     "license": "CC BY 4.0",
     "attribution": "GEDTM30, OpenLandMap and OpenGeoHub",
     "lakeLevels": "Copernicus DEM GLO-30"
-  }
+  },
+  "detailSize": 2
 }

@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import math
 import multiprocessing
+import os
 import random
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -90,25 +91,56 @@ def heading(rail: list, p: dict) -> list[float]:
     return [round(float(v), 3) for v in (b - a) / np.linalg.norm(b - a)]
 
 
+def zone_plan(config: dict) -> list[dict]:
+    """Splits the whole map into small zones. The cable bridge stays in one piece."""
+    tiles = {(x, z) for b in config["tiles"] for x in range(b["minX"], b["maxX"] + 1) for z in range(b["minZ"], b["maxZ"] + 1)}
+    zones = []
+    for t in config.get("detailZones", []):
+        own = {(x, z) for x, z in tiles if t["minX"] <= x <= t["maxX"] and t["minZ"] <= z <= t["maxZ"]}
+        tiles -= own
+        zones.append({**t, "tiles": sorted(own)})
+    size = config.get("detailSize", 0)
+    groups = defaultdict(list)
+    for x, z in sorted(tiles) if size else ():
+        groups[x // size, z // size].append((x, z))
+    for (i, k), own in sorted(groups.items()):
+        xs, zs = [p[0] for p in own], [p[1] for p in own]
+        zones.append({"id": f"{i}_{k}", "minX": min(xs), "maxX": max(xs), "minZ": min(zs), "maxZ": max(zs), "tiles": own})
+    return zones
+
+
+_shared: tuple = ()
+
+
+def _dress_one(t: dict) -> dict:
+    ctx, folder, marks = _shared
+    return dress_zone(ctx, t, folder / t["file"], marks)
+
+
 def dress(ctx: dict, folder: Path, registry: dict) -> None:
     """One file per finished zone, so the game loads only the zones near the player."""
-    zones = [{**t, "file": f"dress-{t['id']}.json"} for t in ctx["config"].get("detailZones", [])]
+    for old in folder.glob("dress-*.json"):
+        old.unlink()
+    zones = [{**t, "file": f"dress-{t['id']}.json"} for t in zone_plan(ctx["config"])]
     marks = {m["building"]: m for m in registry["landmarks"] if m.get("building")}
-    # Each zone is independent, so they are built side by side in copies of this process.
-    jobs = [multiprocessing.get_context("fork").Process(target=dress_zone, args=(ctx, t, folder / t["file"], marks)) for t in zones]
-    for j in jobs:
-        j.start()
-    for j in jobs:
-        j.join()
-    if any(j.exitcode for j in jobs):
-        raise RuntimeError("Street detail failed for a zone.")
+    global _shared
+    _shared = (ctx, folder, marks)
+    # Each zone is independent, so they are built side by side in copies of this process. The slow ones go first.
+    with multiprocessing.get_context("fork").Pool(max(1, (os.cpu_count() or 2) - 2), maxtasksperchild=8) as pool:
+        done = pool.map(_dress_one, sorted(zones, key=lambda t: -len(t["tiles"])), chunksize=1)
+    total = Counter()
+    for d in done:
+        total.update(d)
+    print("dress", len(zones), "zones", dict(total))
+    zones = [{k: v for k, v in t.items() if k != "tiles"} for t in zones]
     (folder / "dress.json").write_text(json.dumps({"zones": zones, "landmarks": registry["landmarks"]}, separators=(",", ":"), ensure_ascii=False), "utf8")
 
 
-def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
+def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> dict:
     terrain = ctx["terrain"]
     s = ctx["config"]["tileSize"]
-    zone = box(t["minX"] * s, t["minZ"] * s, (t["maxX"] + 1) * s, (t["maxZ"] + 1) * s)
+    zone = unary_union([box(x * s, z * s, (x + 1) * s, (z + 1) * s) for x, z in t["tiles"]])
+    share = len(t["tiles"]) / 16  # Limits were chosen for a zone of sixteen tiles.
     around = zone.buffer(30, join_style="mitre")
     near = lambda g: g.intersection(around)
     seeded = random.Random("dress" if t["id"] == "bridge" else t["id"])
@@ -125,7 +157,9 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
         if zone.contains(Point(h["x"], h["z"])):
             found = next((b for b in ctx["stations"] if b[2].distance(Point(h["x"], h["z"])) < 40), None)
             halls.append({**h, "id": found[0] if found else None, "shape": found[2] if found else h["hall"]})
-    built = unary_union([f[2] for f in houses]) if houses else box(0, 0, 0, 0)
+    walls = [f[2] for f in ctx["footprints"] if f[2].intersects(around)]  # A house over the edge of the zone still blocks what is here.
+    built = unary_union(walls) if walls else box(0, 0, 0, 0)
+    rim = zone.boundary
 
     strip = lambda e, extra: LineString(e.points).buffer(e.width / 2 + extra, cap_style="flat", join_style="round", quad_segs=4)
     streets = [e for e in ground if e.tags["highway"] in STREETS]
@@ -150,6 +184,8 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
                     while j < min(n, i + 4) and LineString([pts[i], pts[j + 1 if j < n else j]]).distance(Point(*pts[j])) < 0.03:
                         j += 1
                 a, b, i = pts[i], pts[j], j
+                if rim.distance(Point(*(a + b) / 2)) < 0.02:
+                    continue  # The footpath carries on in the next zone.
                 d = (b - a) / max(1e-6, np.linalg.norm(b - a))
                 inward = np.array([-d[1], d[0]])
                 mid = (a + b) / 2 - inward * 0.3
@@ -343,7 +379,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
             put("signal", *w, math.atan2(-d[0], -d[1]), 1, KERB)
     # Poles and wires along the lanes
     for e in ground:
-        if e in streets or e.width < 4 or len(props["pole"]) > 60:
+        if e in streets or e.width < 4 or len(props["pole"]) > 60 * share:
             continue
         line, previous = LineString(e.points), None
         for v in np.arange(8, line.length, 32):
@@ -364,9 +400,9 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
     outcrop_ok = soil.difference(unary_union([roads.buffer(11), under.buffer(8), built.buffer(8)]))
     prepare(outcrop_ok)
     outcrops: list[Point] = []
-    for _ in range(1500):
+    for _ in range(round(1500 * share)):
         p = Point(seeded.uniform(x0, x1), seeded.uniform(z0, z1))
-        if len(outcrops) >= 46 or not outcrop_ok.contains(p) or any(p.distance(o) < 24 for o in outcrops):
+        if len(outcrops) >= 46 * share or not outcrop_ok.contains(p) or any(p.distance(o) < 24 for o in outcrops):
             continue
         outcrops.append(p)
         for i in range(seeded.randint(3, 6)):
@@ -376,7 +412,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
     outcrop_zone = unary_union([o.buffer(5) for o in outcrops])
     tall_ok = tall_ok.difference(outcrop_zone)
     prepare(tall_ok)
-    for _ in range(9500):
+    for _ in range(round(9500 * share)):
         x, z = seeded.uniform(x0, x1), seeded.uniform(z0, z1)
         p = Point(x, z)
         if not soil.contains(p):
@@ -414,7 +450,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
             for side in (-1, 1):
                 w = p + np.array([-d[1], d[0]]) * side * (e.width / 2 + FOOTPATH + 3.2)
                 spot = Point(*w)
-                if len(parked) > 110 or seeded.random() > 0.42 or not park_ok.contains(spot) or any(spot.distance(o) < 2.9 for o in parked):
+                if len(parked) > 130 * share or seeded.random() > 0.42 or not park_ok.contains(spot) or any(spot.distance(o) < 2.9 for o in parked):
                     continue
                 parked.append(spot)
                 roll = seeded.random()
@@ -431,6 +467,8 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
                 put("manhole", *w, 0, 1, -0.045)
 
     street_lines = [LineString(e.points) for e in streets]
+    if not street_lines:  # Lanes only. Fronts face the nearest lane, or north where there is none.
+        street_lines = [LineString(e.points) for e in ground] or [LineString([(-1e5, -1e6), (1e5, -1e6)])]
     index = STRtree(street_lines)
     buildings, kinds = [], Counter()
     sources = {r["source"]: r["from"] for r in ctx["records"]}
@@ -457,7 +495,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
     spec = ctx["fixes"].get("cableBridge")
     rail = [LineString(l) for l in ctx["metro"]["lines"]] if ctx["metro"] else []
     data = {
-        "tiles": [[x, z] for z in range(t["minZ"], t["maxZ"] + 1) for x in range(t["minX"], t["maxX"] + 1)],
+        "tiles": [list(p) for p in t["tiles"]],
         "meshes": meshes, "buildings": buildings, "props": props,
         "stations": [{"id": h["id"], "name": h["name"], "te": h["te"], "ring": [[round(x, 2), round(z, 2)] for x, z in h["shape"].exterior.coords[:-1]], "y": h["y"], "landmark": marks.get(h["id"], {}).get("id") if h["id"] else None} for h in halls],
         "rail": [[[round(x, 2), round(ctx["fixes"]["metro"]["railY"] + terrain.deck(x, z), 2), round(z, 2)] for x, z in (g if terrain.flat else g.segmentize(12)).coords] for l in rail for g in lines(l.intersection(zone))], "railY": ctx["fixes"].get("metro", {}).get("railY", 0),
@@ -466,4 +504,4 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
         **({"bridge": {"chains": chains, "pylons": ctx["pylons"], "cablesPerSide": spec["cablesPerSide"], "mainSpan": spec["mainSpan"]}} if spec and any(zone.contains(Point(p["x"], p["z"])) for p in ctx["pylons"]) else {}),
     }
     out.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), "utf8")
-    print("dress", t["id"], f"{out.stat().st_size / 1e6:.1f} MB", {k: len(v["p"]) // 9 for k, v in meshes.items()}, dict(kinds), {k: len(v) for k, v in props.items()})
+    return {"MB": out.stat().st_size / 1e6, **{f"{k} triangles": len(v["p"]) // 9 for k, v in meshes.items()}, **kinds, **{k: len(v) for k, v in props.items()}}
