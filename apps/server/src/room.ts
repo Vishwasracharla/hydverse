@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { Room, ServerError, type Client } from '@colyseus/core';
 import {
-  ARRIVE_METRES, CLOSED, InputQueue, MAX_PLAYERS, PROTOCOL_VERSION, RECONNECT_SECONDS, REFUSED, SNAPSHOT_EVERY, TICK_RATE, cleanLook, cleanName, makeCode, parseInput,
-  roundPlayer, roundVehicle, type JoinRequest, type PlayerRow, type Ride, type RosterEntry, type Snapshot, type VehicleRow, type Welcome,
+  ARRIVE_METRES, CLOSED, InputQueue, MAX_PLAYERS, PROTOCOL_VERSION, RECONNECT_SECONDS, REFUSED, SNAPSHOT_EVERY, TICK_RATE, cleanLook, cleanName, cleanSky, makeCode, parseInput,
+  roundPlayer, roundVehicle, type JoinRequest, type SkyChoice, type PlayerRow, type Ride, type RosterEntry, type Snapshot, type VehicleRow, type Welcome,
 } from '@hydverse/protocol';
 import { FixedStepper, GameSim, IDLE, ROOM_VEHICLES, arrival, parkedVehicle, type PlayerInput } from '@hydverse/sim';
 import type { Place, VoiceHouse, VoiceRoom } from '@hydverse/voice';
@@ -61,6 +61,7 @@ export class BridgeRoom extends Room {
   private expiresAt = 0;
   private counted = false;
   private open = true;
+  private sky: SkyChoice | null = null;
   private ride: Ride | null = null;
   /** People who may not come back to their seat */
   private readonly removed = new Set<string>();
@@ -102,6 +103,12 @@ export class BridgeRoom extends Room {
     });
     this.onMessage('ride', (client, to: unknown) => {
       if (this.isHost(client)) this.setRide(to);
+    });
+    this.onMessage('sky', (client, choice: unknown) => {
+      const sky = cleanSky(choice);
+      if (!this.isHost(client) || !sky) return;
+      this.sky = sky;
+      this.shareState();
     });
     this.onMessage('ready', (client) => this.welcome(client));
     this.onMessage('input', (client, message: unknown) => {
@@ -248,7 +255,7 @@ export class BridgeRoom extends Room {
     if (changed) this.shareState();
   }
   private shareState(): void {
-    for (const m of this.members.values()) if (m.ready) m.client.send('state', { open: this.open, ride: this.ride });
+    for (const m of this.members.values()) if (m.ready) m.client.send('state', { open: this.open, ride: this.ride, sky: this.sky });
   }
 
   private roster(): RosterEntry[] {
@@ -266,7 +273,7 @@ export class BridgeRoom extends Room {
     m.full = true;
     const message: Welcome = {
       id: m.id, code: this.roomId, expiresAt: this.expiresAt, build: BridgeRoom.config.build, roster: this.roster(), voice: this.voice !== null,
-      open: this.open, ride: this.ride,
+      open: this.open, ride: this.ride, sky: this.sky,
       vehicles: this.sim.vehicles.map((v) => ({ kind: v.kind, state: roundVehicle(v.state()) })),
     };
     this.voice?.join(m.id, (v) => m.client.send('voice', v));

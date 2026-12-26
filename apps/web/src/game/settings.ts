@@ -1,10 +1,9 @@
+import { TIMES, WEATHERS, type TimeOfDay, type Weather } from '@hydverse/protocol';
 import type { TrafficLevel } from '@hydverse/sim';
 import type { QualityName } from '../visual/quality';
 
-export const TIMES = { dawn: 'Early morning', morning: 'Morning', noon: 'Midday', afternoon: 'Golden hour', sunset: 'Sunset', dusk: 'Blue hour', night: 'Night', midnight: 'Midnight' } as const;
-export type TimeOfDay = keyof typeof TIMES;
-export const WEATHERS = { clear: 'Clear', cloudy: 'Partly cloudy', overcast: 'Overcast', rain: 'Light rain', storm: 'Heavy rain', mist: 'Mist' } as const;
-export type Weather = keyof typeof WEATHERS;
+export { TIMES, WEATHERS };
+export type { TimeOfDay, Weather };
 
 export interface GraphicsSettings {
   /** Shadows, planting and model detail */

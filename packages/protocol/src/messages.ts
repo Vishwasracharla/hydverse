@@ -1,3 +1,4 @@
+import type { SkyChoice } from './sky';
 import type { PlayerInput, PlayerState, VehicleKind, VehicleState } from '@hydverse/sim';
 
 export const PROTOCOL_VERSION = 1;
@@ -100,6 +101,8 @@ export interface RoomState {
   /** False when new people cannot join, even with the code */
   open: boolean;
   ride: Ride | null;
+  /** Null until the host has chosen */
+  sky: SkyChoice | null;
 }
 
 export interface Welcome extends RoomState {

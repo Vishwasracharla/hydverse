@@ -12,10 +12,12 @@ export interface Prefs {
   mapTurns: boolean;
   /** Shows the main keys for a few seconds at the start */
   hints: boolean;
+  /** Moves on to the next time of day every four minutes */
+  dayPasses: boolean;
   /** Which of LOOKS the player wears */
   look: number;
 }
-export const DEFAULT_PREFS: Prefs = { engine: 0.8, surroundings: 0.8, voice: 1, showFps: false, mapTurns: false, hints: true, look: 0 };
+export const DEFAULT_PREFS: Prefs = { engine: 0.8, surroundings: 0.8, voice: 1, showFps: false, mapTurns: false, hints: true, dayPasses: false, look: 0 };
 
 const PREFS = 'hydverse.prefs';
 const GRAPHICS = 'hydverse.graphics';
@@ -28,7 +30,7 @@ export function parsePrefs(text: string | null): Prefs {
       const v = saved?.[key];
       if (typeof v === 'number' && v >= 0 && v <= 1) out[key] = v;
     }
-    for (const key of ['showFps', 'mapTurns', 'hints'] as const) {
+    for (const key of ['showFps', 'mapTurns', 'hints', 'dayPasses'] as const) {
       const v = saved?.[key];
       if (typeof v === 'boolean') out[key] = v;
     }

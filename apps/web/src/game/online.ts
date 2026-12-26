@@ -1,7 +1,7 @@
 import { loadPrefs } from './prefs';
 import { Client, type Room } from '@colyseus/sdk';
 import {
-  CLOSED, NetSession, PROTOCOL_VERSION, ROOM_NAME, type JoinRequest, type RoomState, type RosterEntry, type Snapshot, type VoiceMessage, type Welcome,
+  CLOSED, NetSession, PROTOCOL_VERSION, ROOM_NAME, type JoinRequest, type RoomState, type SkyChoice, type RosterEntry, type Snapshot, type VoiceMessage, type Welcome,
 } from '@hydverse/protocol';
 import type { GameSim, RoutePoint } from '@hydverse/sim';
 import { Voice } from './voice';
@@ -159,6 +159,10 @@ export class OnlineRoom {
   }
   setOpen(open: boolean): void {
     this.room.send('open', open);
+  }
+  /** Only the host's choice is accepted. */
+  setSky(sky: SkyChoice): void {
+    this.room.send('sky', sky);
   }
   setRide(to: { x: number; z: number } | null): void {
     this.room.send('ride', to);

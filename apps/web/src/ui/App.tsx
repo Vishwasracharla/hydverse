@@ -8,7 +8,7 @@ import { LoadReport, type Progress } from '../game/loading';
 import { OnlineRoom, savedRoom, type Entry } from '../game/online';
 import { placeAt, type Start } from '../game/places';
 import { loadPrefs, saveGraphics, savePrefs, startGraphics } from '../game/prefs';
-import { parseUrl, type GraphicsSettings } from '../game/settings';
+import { TIMES, parseUrl, type GraphicsSettings } from '../game/settings';
 import { SyntheticScene } from '../game/syntheticScene';
 import type { World } from '../game/world';
 import { DevPanel } from './DevPanel';
@@ -234,6 +234,30 @@ export function App() {
     saveGraphics(next);
     game.current?.applySettings(next);
   };
+  const host = !!online?.roster.find((r) => r.id === online.welcome.id)?.host, shared = online?.state.sky;
+  useEffect(() => {
+    if (host) online?.setSky({ time: settings.time, weather: settings.weather });
+  }, [host, online, settings.time, settings.weather]);
+  // Guests see the host's sky. It is not saved as their own choice.
+  useEffect(() => {
+    if (!online || host || !shared) return;
+    setSettings((mine) => {
+      if (mine.time === shared.time && mine.weather === shared.weather) return mine;
+      const next = { ...mine, ...shared };
+      game.current?.applySettings(next);
+      return next;
+    });
+  }, [online, host, shared]);
+  // One full day takes 32 minutes.
+  useEffect(() => {
+    if (!prefs.dayPasses || (online && !host)) return;
+    const timer = setInterval(() => setSettings((now) => {
+      const all = Object.keys(TIMES) as GraphicsSettings['time'][], next = { ...now, time: all[(all.indexOf(now.time) + 1) % all.length]! };
+      game.current?.applySettings(next);
+      return next;
+    }), 240_000);
+    return () => clearInterval(timer);
+  }, [prefs.dayPasses, online, host]);
   const changeBindings = (next: Bindings) => {
     setBindings(next);
     saveBindings(next);
@@ -372,7 +396,7 @@ export function App() {
       )}
       {panel === 'settings' && (
         <Settings
-          settings={settings} bindings={bindings} prefs={prefs} online={online !== null}
+          settings={settings} bindings={bindings} prefs={prefs} online={online !== null} guest={online !== null && !host}
           benchSeconds={url.plan.warmupSeconds + url.plan.durationSeconds}
           onSettings={changeSettings} onBindings={changeBindings} onBenchmark={startBenchmark}
           onPrefs={(next) => { setPrefs(next); savePrefs(next); }}

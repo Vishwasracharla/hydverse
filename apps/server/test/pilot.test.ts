@@ -112,3 +112,15 @@ it('refuses other sites and repeated attempts, and cleans crash notes', async ()
   const page = await fetch(`${url}/health`);
   expect(await page.json()).toEqual({ ok: true, build: 'test', voice: false });
 });
+
+it('gives everyone the time and weather the host chose, and nobody else can change it', async () => {
+  server = await boot();
+  const { a, b, states } = await pair();
+  b.room.send('sky', { time: 'night', weather: 'rain' });
+  for (const bad of [null, 'rain', { time: 'night' }, { time: 'noon', weather: 'snow' }, { time: 'toString', weather: 'clear' }]) a.room.send('sky', bad);
+  await wait(200);
+  expect(states).toEqual([]);
+  a.room.send('sky', { time: 'dusk', weather: 'storm', extra: 1 });
+  await until('chosen', () => states.length === 1);
+  expect(states[0]!.sky).toEqual({ time: 'dusk', weather: 'storm' });
+});

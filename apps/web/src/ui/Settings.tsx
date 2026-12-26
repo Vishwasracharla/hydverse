@@ -17,6 +17,8 @@ interface Props {
   benchSeconds: number;
   /** Rooms cannot be reset or paused for a benchmark. */
   online: boolean;
+  /** In a room that someone else hosts */
+  guest: boolean;
   onSettings(next: GraphicsSettings): void;
   onBindings(next: Bindings): void;
   onPrefs(next: Prefs): void;
@@ -115,13 +117,13 @@ export function Settings(p: Props) {
           </label>
           <label>
             Time of day
-            <select value={settings.time} onChange={(e) => change({ time: e.target.value as GraphicsSettings['time'] })}>
+            <select disabled={p.guest} value={settings.time} onChange={(e) => change({ time: e.target.value as GraphicsSettings['time'] })}>
               {Object.entries(TIMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
           <label>
-            Weather
-            <select value={settings.weather} onChange={(e) => change({ weather: e.target.value as GraphicsSettings['weather'] })}>
+            Weather{p.guest && ' (the host chooses)'}
+            <select disabled={p.guest} value={settings.weather} onChange={(e) => change({ weather: e.target.value as GraphicsSettings['weather'] })}>
               {Object.entries(WEATHERS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
@@ -182,6 +184,10 @@ export function Settings(p: Props) {
           <p className="actions"><button type="button" onClick={() => { setMessage(''); p.onBindings({ ...DEFAULT_BINDINGS }); }}>Reset keys</button></p>
         </Section>
         <Section name="Gameplay">
+          <label>
+            Let the day pass, 32 minutes from dawn to dawn
+            <input type="checkbox" disabled={p.guest} checked={prefs.dayPasses} onChange={(e) => prefer({ dayPasses: e.target.checked })} />
+          </label>
           <label>
             Your character{p.online && ' (friends see a change when you next join)'}
             <select value={prefs.look} onChange={(e) => prefer({ look: Number(e.target.value) })}>
