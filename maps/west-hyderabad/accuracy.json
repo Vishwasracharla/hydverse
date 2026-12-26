@@ -76,13 +76,13 @@
    "from": "Madhapur",
    "to": "Jubilee Hills Check Post",
    "sourceKm": 3.67,
-   "gameKm": null,
+   "gameKm": 3.67,
    "endsInsideMap": [
     true,
-    false
+    true
    ],
-   "insideMapShare": 0.752,
-   "sameRoads": null,
+   "insideMapShare": 1.0,
+   "sameRoads": true,
    "turns": 6
   },
   {
@@ -90,13 +90,13 @@
    "from": "Jubilee Hills Check Post",
    "to": "Banjara Hills",
    "sourceKm": 3.04,
-   "gameKm": null,
+   "gameKm": 3.04,
    "endsInsideMap": [
-    false,
-    false
+    true,
+    true
    ],
-   "insideMapShare": 0.0,
-   "sameRoads": null,
+   "insideMapShare": 1.0,
+   "sameRoads": true,
    "turns": 4
   },
   {
@@ -112,53 +112,110 @@
    "insideMapShare": 1.0,
    "sameRoads": false,
    "turns": 4
+  },
+  {
+   "id": "inorbit-durgam-cheruvu",
+   "from": "Inorbit Mall",
+   "to": "Durgam Cheruvu Cable Bridge",
+   "sourceKm": 2.77,
+   "gameKm": 2.77,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": true,
+   "turns": 5
+  },
+  {
+   "id": "dlf-kondapur",
+   "from": "DLF bus stop",
+   "to": "Kondapur",
+   "sourceKm": 3.43,
+   "gameKm": 5.6,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 0.393,
+   "sameRoads": false,
+   "turns": 9
+  },
+  {
+   "id": "gachibowli-nanakramguda",
+   "from": "Gachibowli Junction",
+   "to": "Nanakramguda",
+   "sourceKm": 3.82,
+   "gameKm": 3.82,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": true,
+   "turns": 5
+  },
+  {
+   "id": "kokapet-narsingi",
+   "from": "Kokapet",
+   "to": "Narsingi",
+   "sourceKm": 3.34,
+   "gameKm": null,
+   "endsInsideMap": [
+    false,
+    false
+   ],
+   "insideMapShare": 0.0,
+   "sameRoads": null,
+   "turns": 4
   }
  ],
  "roads": {
-  "sourceKmInsideMap": 625.3,
-  "builtKm": 625.3,
+  "sourceKmInsideMap": 887.8,
+  "builtKm": 887.8,
   "missingWays": {},
   "notBuiltBecauseNotForCars": {
-   "footway": 292,
-   "track": 75,
-   "path": 45,
-   "steps": 34,
-   "construction": 18,
+   "footway": 351,
+   "track": 80,
+   "path": 63,
+   "steps": 48,
+   "construction": 19,
    "pedestrian": 9,
    "corridor": 5,
    "cycleway": 2,
-   "elevator": 1
+   "elevator": 1,
+   "services": 1
   },
   "centreLinePointsOnSurface": [
-   67383,
-   67383
+   95977,
+   95977
   ],
   "widthFrom": {
-   "separation": 133,
-   "lanes": 866,
-   "class": 8027,
-   "frontage-estimate": 796,
+   "lanes": 1059,
+   "class": 11819,
+   "separation": 170,
+   "frontage-estimate": 1410,
    "width": 3
   },
-  "narrowedToFitTheirPair": 33,
+  "narrowedToFitTheirPair": 39,
   "oppositeCarriagewaySide": {
-   "right": 15263,
-   "left": 36
+   "right": 18576,
+   "left": 38
   }
  },
  "buildings": {
-  "total": 28854,
+  "total": 47530,
   "heightFrom": {
-   "satellite": 18291,
-   "levels": 222,
-   "estimated": 10317,
-   "height": 13,
-   "satellite-min": 11
+   "satellite": 33100,
+   "estimated": 14149,
+   "levels": 245,
+   "height": 24,
+   "satellite-min": 12
   },
-  "addedBeyondOpenStreetMap": 13950,
-  "addedButOverlapping": 24,
-  "cutBackFromRoads": 5068,
-  "leftOutBecauseOnARoad": 769,
+  "addedBeyondOpenStreetMap": 20644,
+  "addedButOverlapping": 37,
+  "cutBackFromRoads": 10050,
+  "leftOutBecauseOnARoad": 1085,
   "stillTouchingARoad": 0
  }
 }

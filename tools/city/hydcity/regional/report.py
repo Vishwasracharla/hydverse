@@ -123,7 +123,7 @@ def accuracy() -> str:
     rows = []
     for d in a["drives"]:
         if d["gameKm"]:
-            state = "Driven in simulation, same roads as the source" if d["sameRoads"] else "Driven in simulation. Slightly different start or end road"
+            state = "Driven in simulation, same roads as the source" if d["sameRoads"] else f"Driven in simulation by a different way. The shortest way leaves the map ({100 * d['insideMapShare']:.0f}% is inside)" if d["insideMapShare"] < 1 else "Driven in simulation. Slightly different start or end road"
         elif all(d["endsInsideMap"]):
             state = f"Not yet. The legal way leaves the map ({100 * d['insideMapShare']:.0f}% is inside)"
         else:
@@ -135,7 +135,7 @@ def accuracy() -> str:
 
 This checks that the game follows its map source. It cannot show that the source matches the street. Only a person who knows the area, or a survey, can do that.
 
-## The eight test drives
+## The test drives
 
 {table(["Drive", "In the source", "In the game", "State"], rows)}
 
@@ -153,7 +153,7 @@ Distances are the shortest legal way in the full regional road network, and the 
 ## Buildings
 
 - {n(b["total"])} buildings, every one on a real outline. {n(b["addedBeyondOpenStreetMap"])} come from Google or Microsoft.
-- Heights: {n(h.get("height", 0) + h.get("levels", 0))} recorded, {n(h.get("satellite", 0) + h.get("satellite-min", 0))} read from satellite, {n(h["estimated"])} guessed from size.
+- Heights: {n(h.get("height", 0) + h.get("levels", 0))} recorded, {n(h.get("satellite", 0) + h.get("satellite-min", 0))} read from satellite, {n(h["estimated"])} guessed from size. Corrections made by hand are not counted separately.
 - {n(b["cutBackFromRoads"])} outlines were cut back and {b["leftOutBecauseOnARoad"]} left out because they overlapped an estimated road width. {b["stillTouchingARoad"]} still touch a road.
 - Add `?inspect` to the game's address to colour buildings by where their height comes from. Orange means guessed.
 
@@ -167,7 +167,7 @@ Distances are the shortest legal way in the full regional road network, and the 
 
 def benchmarks() -> str:
     rows = []
-    for f in sorted((ROOT / "artifacts/bench").glob("*.json"), reverse=True)[:14]:
+    for f in sorted((ROOT / "artifacts/bench").glob("*.json"), reverse=True)[:30]:
         d = json.loads(f.read_text("utf8"))
         if d.get("scene") != "hyd-bridge":
             continue

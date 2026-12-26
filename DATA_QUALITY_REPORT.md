@@ -47,7 +47,7 @@ Each was driven by a simulated car on the shortest legal way in the source. That
 | Jubilee Hills to Banjara Hills | yes, 3.07 km | yes, with 0.3 s cutting the inside of one narrow corner |
 | Kondapur to HITEC City | yes, 1.25 km | yes |
 | Inorbit Mall to Durgam Cheruvu | yes, 2.78 km | yes |
-| DLF to Kondapur | yes, 5.60 km | yes |
+| DLF to Kondapur | yes, 5.60 km. The real shortest way is 3.43 km but leaves the map | yes |
 | Gachibowli to Nanakramguda | yes, 3.83 km | yes |
 | Gachibowli to Financial District | end is off the map | no |
 | Financial District to Kokapet | off the map | no |

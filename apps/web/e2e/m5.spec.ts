@@ -4,6 +4,9 @@ import { expect, test } from '@playwright/test';
 const SERVER = 'http://127.0.0.1:4175';
 test.skip(!existsSync('public/maps/hyd-bridge/manifest.json'), 'needs pnpm map:build');
 
+// Pages opened here keep drawing the city until they are closed, which slows the tests that follow.
+test.afterEach(async ({ browser }) => { await Promise.all(browser.contexts().map((c) => c.close())); });
+
 test('the host sets a ride, then removes someone', async ({ browser }) => {
   test.setTimeout(120000);
   const open = async (path: string) => {
@@ -12,12 +15,12 @@ test('the host sets a ride, then removes someone', async ({ browser }) => {
     await page.goto(path);
     return page;
   };
-  const a = await open('/?debug&distance=300&scale=0.5&traffic=off');
+  const a = await open('/?debug&quality=low&distance=300&scale=0.5&traffic=off');
   await a.getByRole('button', { name: 'Play with friends' }).click({ timeout: 40000 });
   await a.getByLabel('Your name').fill('Asha');
   await a.getByRole('button', { name: 'Create a private room' }).click();
   const code = await a.getByTestId('code').textContent({ timeout: 20000 });
-  const b = await open(`/?debug&distance=300&scale=0.5&traffic=off&join=${code}`);
+  const b = await open(`/?debug&quality=low&distance=300&scale=0.5&traffic=off&join=${code}`);
   await b.getByLabel('Your name').fill('Ravi');
   await b.getByRole('button', { name: 'Join room' }).click();
   await expect(a.getByRole('listitem').filter({ hasText: 'Ravi' })).toBeVisible({ timeout: 40000 });

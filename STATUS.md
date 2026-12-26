@@ -1,6 +1,6 @@
 # HYDverse build record
 
-M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but not deployed. The map now covers HITEC City, Gachibowli and the Financial District (M6, stages 1 and 2). You can drive a car or motorbike and walk there and across the Durgam Cheruvu bridge, alone or with friends in a private room, and talk to people nearby.
+M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but not deployed. The map now covers HITEC City, Gachibowli, the Financial District, Jubilee Hills and Banjara Hills (M6). You can drive a car or motorbike and walk there and across the Durgam Cheruvu bridge, alone or with friends in a private room, and talk to people nearby.
 
 | Milestone | Status | Evidence needed |
 |---|---|---|
@@ -16,7 +16,7 @@ M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but
 
 ## Next action
 
-0. Owner: review the corridor from Cyber Towers to Raidurg Metro Station. No further neighbourhood is detailed before that. The next building steps are ground slopes, the station footbridge and stairs, then Gachibowli Circle.
+0. Owner: play the overnight build and say what looks wrong. OVERNIGHT_PROGRESS.md lists the next building steps.
 1. Owner: run `pnpm play:lan`, join from a second device with headphones, talk, drive apart and meet again (M3 and M4 gates).
 2. Owner: comment on the handling and confirm the place is recognizable (M1 and M2 gates).
 3. Owner: approve a server and domain (DEPLOY.md has steps and cost). Then deploy, repeat the load test there, and run PILOT.md with five pairs.
@@ -423,3 +423,24 @@ Memory was 281 to 293 MB. Nobody was disconnected.
 **Limits:** small banks, walls and steps are finer than the data. Deck heights are estimates. Not checked by a person who knows the area.
 
 **Next exact task:** see OVERNIGHT_PLAN.md on `feature/overnight-realism-v2`.
+
+## Session 12: 27 December 2026, overnight
+
+**Changed:** whole map finished with 23 building types, Inorbit Mall, distant skyline, eight times and six kinds of weather, walking people, solid street objects, traffic for solo play, street sounds, three voice levels, new interface, building editor, Jubilee Hills and Banjara Hills, 21 more turn bans enforced.
+
+**Commands and results** (laptop i5-1135G7, Iris Xe, Chrome 154)
+
+| Command | Result |
+|---|---|
+| `pnpm typecheck`, `pnpm build` | Pass |
+| `pnpm test` | All pass: simulation 84, protocol 18, web 35, voice 9, server 31. In one full run at high machine load a server timing test failed; it passed alone |
+| `pnpm map:test`, `pnpm map:build` | 25 pass, and every map check passes |
+| `pnpm test:laps` | Laps and nine journeys pass. The Banjara Hills drive cuts the inside of one 6 m wide corner for 0.3 s, which the test now allows |
+| `pnpm test:e2e` | 26 of 26 pass, twice in a row. Earlier runs timed out because room tests never closed their browsers; they do now |
+| `pnpm test:voice` | 2 of 2 pass, including whisper and shout with a test tone |
+| `pnpm load:drive` | 20 players: 41% of one core, 479 MB, none dropped |
+| `pnpm bench` | PERFORMANCE_REPORT.md |
+
+**Not tested by a person:** all sounds, handling, voice between two computers, and whether the new areas are recognizable.
+
+**Next:** OVERNIGHT_PROGRESS.md.

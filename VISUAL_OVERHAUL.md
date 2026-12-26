@@ -27,7 +27,7 @@ It ran at the display limit of 60 FPS, so there was room for more detail.
 | 2 Assets | Done | `pnpm assets:build`, `tools/assets/assets.json`, `apps/web/public/assets/licences.json` |
 | 3 Lighting | Done, tuning continues. No ambient occlusion | `visual/sky.ts` |
 | 4 Roads | Asphalt, cracks, paint, crossings, kerbs, footpaths, signals, manholes and reflectors are in. Speed breakers are not | `visual/surfaces.ts`, `tools/city/hydcity/dress.py` |
-| 5 Buildings | 12 styles on real footprints | `visual/buildings.ts` |
+| 5 Buildings | 23 types on real footprints | `visual/buildings.ts` |
 | 6 Terrain and plants | Ground, grass, trees, rocks and lake are in, on real slopes | `visual/grass.ts`, `visual/scatter.ts` |
 | 7 Hyderabad | Bridge, Telugu and English signs, autos, food carts, bus stops, poles and billboards are in | `visual/bridge.ts`, `visual/furniture.ts` |
 | 8 Vehicles | Car and motorcycle models, lights, body movement and engine sound are in | `visual/vehicles.ts`, `game/sound.ts` |

@@ -11,6 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
+import shapely
 from shapely import prepare, unary_union
 from shapely.geometry import LineString, Point, box
 
@@ -65,7 +66,10 @@ def main() -> None:
         for v in np.arange(0, e.length, 10):
             total += 1
             on += surface.contains(LineString(e.points).interpolate(v))
-    hits = sum(1 for _, _, shape, _, _ in ctx["footprints"] if ctx["ground_roads"].intersection(shape).area > 0.5) if len(ctx["footprints"]) < 60000 else None
+    roads = ctx["ground_roads"]
+    shapely.prepare(roads)
+    near = [f[2] for f in ctx["footprints"] if roads.intersects(f[2])]
+    hits = sum(shapely.clip_by_rect(roads, *shape.bounds).intersection(shape).area > 0.5 for shape in near)
     report = ctx["report"]
     out = {
         "map": config["snapshot"], "drives": drives,
