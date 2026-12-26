@@ -1,0 +1,163 @@
+{
+ "map": "2026-12-26T00:00:00Z",
+ "drives": [
+  {
+   "id": "cyber-towers-raidurg",
+   "from": "Cyber Towers",
+   "to": "Raidurg Metro Station",
+   "sourceKm": 0.95,
+   "gameKm": 0.95,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": true,
+   "turns": 2
+  },
+  {
+   "id": "raidurg-gachibowli",
+   "from": "Raidurg Metro Station",
+   "to": "Gachibowli Junction",
+   "sourceKm": 2.96,
+   "gameKm": 2.96,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": true,
+   "turns": 9
+  },
+  {
+   "id": "gachibowli-dlf",
+   "from": "Gachibowli Junction",
+   "to": "DLF bus stop",
+   "sourceKm": 1.11,
+   "gameKm": 1.11,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": true,
+   "turns": 4
+  },
+  {
+   "id": "gachibowli-financial-district",
+   "from": "Gachibowli Junction",
+   "to": "Financial District",
+   "sourceKm": 5.2,
+   "gameKm": null,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 0.962,
+   "sameRoads": null,
+   "turns": 6
+  },
+  {
+   "id": "financial-district-kokapet",
+   "from": "Financial District",
+   "to": "Kokapet",
+   "sourceKm": 3.97,
+   "gameKm": null,
+   "endsInsideMap": [
+    true,
+    false
+   ],
+   "insideMapShare": 0.016,
+   "sameRoads": null,
+   "turns": 7
+  },
+  {
+   "id": "madhapur-jubilee-hills",
+   "from": "Madhapur",
+   "to": "Jubilee Hills Check Post",
+   "sourceKm": 3.67,
+   "gameKm": null,
+   "endsInsideMap": [
+    true,
+    false
+   ],
+   "insideMapShare": 0.752,
+   "sameRoads": null,
+   "turns": 6
+  },
+  {
+   "id": "jubilee-hills-banjara-hills",
+   "from": "Jubilee Hills Check Post",
+   "to": "Banjara Hills",
+   "sourceKm": 3.04,
+   "gameKm": null,
+   "endsInsideMap": [
+    false,
+    false
+   ],
+   "insideMapShare": 0.0,
+   "sameRoads": null,
+   "turns": 4
+  },
+  {
+   "id": "kondapur-hitec-city",
+   "from": "Kondapur",
+   "to": "HITEC City",
+   "sourceKm": 1.28,
+   "gameKm": 1.25,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": false,
+   "turns": 4
+  }
+ ],
+ "roads": {
+  "sourceKmInsideMap": 625.3,
+  "builtKm": 625.3,
+  "missingWays": {},
+  "notBuiltBecauseNotForCars": {
+   "footway": 292,
+   "track": 75,
+   "path": 45,
+   "steps": 34,
+   "construction": 18,
+   "pedestrian": 9,
+   "corridor": 5,
+   "cycleway": 2,
+   "elevator": 1
+  },
+  "centreLinePointsOnSurface": [
+   67383,
+   67383
+  ],
+  "widthFrom": {
+   "separation": 133,
+   "lanes": 866,
+   "class": 8823,
+   "width": 3
+  },
+  "narrowedToFitTheirPair": 33,
+  "oppositeCarriagewaySide": {
+   "right": 15263,
+   "left": 36
+  }
+ },
+ "buildings": {
+  "total": 28811,
+  "heightFrom": {
+   "satellite": 18268,
+   "levels": 222,
+   "estimated": 10297,
+   "height": 13,
+   "satellite-min": 11
+  },
+  "addedBeyondOpenStreetMap": 13950,
+  "addedButOverlapping": 24,
+  "cutBackFromRoads": 5831,
+  "leftOutBecauseOnARoad": 812,
+  "stillTouchingARoad": 0
+ }
+}

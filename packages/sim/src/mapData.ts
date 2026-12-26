@@ -1,0 +1,57 @@
+/** Compiled map format, shared by the client and later the server. */
+export const MAP_FORMAT = 1;
+
+export interface LayerEntry { offset: number; vertices: number; surface?: true }
+export interface TileEntry { x: number; z: number; file: string; bytes: number; layers: Record<string, LayerEntry> }
+export type RoutePoint = readonly [x: number, y: number, z: number];
+
+export interface MapManifest {
+  format: number;
+  id: string;
+  mapHash: string;
+  tileSize: number;
+  waterY: number;
+  triangles: number;
+  source: { attribution: string; licenseUrl: string; snapshot: string };
+  knownGaps: string[];
+  checks: { passed: boolean };
+  spawn: { x: number; y: number; z: number; heading: number };
+  meetingPoint: { x: number; z: number; name: string };
+  routes: Record<string, RoutePoint[]>;
+  tiles: TileEntry[];
+}
+
+export interface RoadEdge {
+  way: number; a: string; b: string; name: string | null; class: string;
+  width: number; oneway: boolean; drivable: boolean; points: RoutePoint[];
+}
+export interface RoadGraph {
+  edges: RoadEdge[];
+  /** Lake outlines as x, z pairs */
+  water: [number, number][][];
+  /** Where roads leave the built area. y is set on elevated roads. */
+  cuts: { way: number; x: number; z: number; y?: number; /** Unit direction back into the map */ in: [x: number, z: number] }[];
+  /** Metro tracks as x, z pairs */
+  rail?: [number, number][][];
+  /** Landmarks named on the big map */
+  places?: { name: string; x: number; z: number }[];
+  stations?: { name: string; x: number; z: number }[];
+}
+
+export interface TileLayer {
+  /** Tile-local xyz, three vertices per triangle. */
+  positions: Float32Array;
+  uvs?: Float32Array;
+  colors?: Uint8Array;
+}
+
+export function readLayer(buffer: ArrayBuffer, entry: LayerEntry): TileLayer {
+  const { offset, vertices } = entry;
+  const positions = new Float32Array(buffer, offset, vertices * 3);
+  if (!entry.surface) return { positions };
+  return {
+    positions,
+    uvs: new Float32Array(buffer, offset + vertices * 12, vertices * 2),
+    colors: new Uint8Array(buffer, offset + vertices * 20, vertices * 4),
+  };
+}

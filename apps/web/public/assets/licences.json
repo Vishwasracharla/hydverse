@@ -1,0 +1,335 @@
+{
+  "assets": [
+    {
+      "kind": "models",
+      "id": "car",
+      "name": "Car Concept",
+      "category": "Vehicles",
+      "author": "Darmstadt Graphics Group GmbH, Eric Chadwick and contributors",
+      "license": "CC-BY-4.0",
+      "page": "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "bike",
+      "name": "Cafe Racer",
+      "category": "Motorcycles",
+      "author": "Andrei Milin",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/none-c02dec85ac0541b8ab6dd56098706b50",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "auto",
+      "name": "Autorickshaw1",
+      "category": "Vehicles",
+      "author": "IanWhittaker",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/none-51e82b5a013e4eb182a5ba69cef13b5a",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "traffic",
+      "name": "Generic passenger car pack",
+      "category": "Vehicles",
+      "author": "Comrade1280",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/none-20f9af9b8a404d5cb022ac6fe87f21f5",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "watertank",
+      "name": "Overhead Water tank",
+      "category": "Buildings",
+      "author": "Nodeaxis Interactive",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/none-1745c92e50b441c6bf6588e11cdba538",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "busstop",
+      "name": "bus shelter",
+      "category": "Street furniture",
+      "author": "prasetyoheru10",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/none-8a5e5f213fdc4101abc0806c8ee2bce3",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "signal",
+      "name": "Traffic Lights [Street Assets Vol. 02]",
+      "category": "Traffic signals",
+      "author": "Alt",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/none-ab3efdd259a54d4aba5f878eacbe3f20",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "foodcart",
+      "name": "Bhelpuri Shop By Ajay |indian local shop",
+      "category": "Shops",
+      "author": "AJAY",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/none-b8449c559da9434fbcdfcfcc92a5a082",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "palm",
+      "name": "Coconut Palm",
+      "category": "Trees",
+      "author": "evolveduk",
+      "license": "CC-BY-4.0",
+      "page": "https://sketchfab.com/3d-models/none-26e787f2ff2e4c0fb004c3b0210805a3",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "raintree",
+      "name": "tree_small_02",
+      "category": "Trees",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/tree_small_02",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "jacaranda",
+      "name": "jacaranda_tree",
+      "category": "Trees",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/jacaranda_tree",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "bush",
+      "name": "searsia_lucida",
+      "category": "Grass",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/searsia_lucida",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "shrubs",
+      "name": "shrub_04",
+      "category": "Grass",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/shrub_04",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "weeds",
+      "name": "weed_plant_02",
+      "category": "Grass",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/weed_plant_02",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "boulders",
+      "name": "namaqualand_boulder_02",
+      "category": "Rocks",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/namaqualand_boulder_02",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "boulder",
+      "name": "namaqualand_boulder_03",
+      "category": "Rocks",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/namaqualand_boulder_03",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "slab",
+      "name": "namaqualand_boulder_05",
+      "category": "Rocks",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/namaqualand_boulder_05",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "manhole",
+      "name": "water_manhole_cover",
+      "category": "Street furniture",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/water_manhole_cover",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "utilitybox",
+      "name": "utility_box_01",
+      "category": "Street furniture",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/utility_box_01",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "shutter",
+      "name": "rollershutter_door",
+      "category": "Shops",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/rollershutter_door",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "trashcan",
+      "name": "metal_trash_can",
+      "category": "Street furniture",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/metal_trash_can",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "models",
+      "id": "barrier",
+      "name": "concrete_road_barrier_02",
+      "category": "Road barriers",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/concrete_road_barrier_02",
+      "changes": "Scaled, simplified, regrouped and compressed"
+    },
+    {
+      "kind": "textures",
+      "id": "asphalt",
+      "name": "asphalt_04",
+      "category": "Ground and walls",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/asphalt_04",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "textures",
+      "id": "cracked",
+      "name": "asphalt_02",
+      "category": "Ground and walls",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/asphalt_02",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "textures",
+      "id": "soil",
+      "name": "red_laterite_soil_stones",
+      "category": "Ground and walls",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/red_laterite_soil_stones",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "textures",
+      "id": "grass",
+      "name": "leafy_grass",
+      "category": "Ground and walls",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/leafy_grass",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "textures",
+      "id": "paving",
+      "name": "concrete_pavement",
+      "category": "Ground and walls",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/concrete_pavement",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "textures",
+      "id": "concrete",
+      "name": "brushed_concrete",
+      "category": "Ground and walls",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/brushed_concrete",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "textures",
+      "id": "plaster",
+      "name": "painted_plaster_wall",
+      "category": "Ground and walls",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/painted_plaster_wall",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "textures",
+      "id": "granite",
+      "name": "granite_wall",
+      "category": "Ground and walls",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/granite_wall",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "skies",
+      "id": "afternoon",
+      "name": "wasteland_clouds_puresky",
+      "category": "Skies",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/wasteland_clouds_puresky",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "skies",
+      "id": "sunset",
+      "name": "kloppenheim_06_puresky",
+      "category": "Skies",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloppenheim_06_puresky",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "skies",
+      "id": "night",
+      "name": "qwantani_night_puresky",
+      "category": "Skies",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/qwantani_night_puresky",
+      "changes": "Resized and compressed"
+    }
+  ],
+  "missing": []
+}
