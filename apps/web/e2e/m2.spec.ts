@@ -57,7 +57,7 @@ test('an open menu stops driving input', async ({ page }) => {
 test('streaming holds a bounded amount in memory along the whole loop', async ({ page }) => {
   test.skip(!existsSync('public/maps/hyd-bridge/manifest.json'), 'needs pnpm map:build');
   test.setTimeout(90000);
-  await page.goto('/?debug&distance=300');
+  await page.goto('/?debug&distance=300&traffic=off');
   await page.getByText('Get out').waitFor({ timeout: 30000 });
   type Memory = { geometries: number; textures: number; tiles: number; colliders: number; collisionTiles: number };
   const memory = () => page.evaluate(() => (window as unknown as { hydverse: { memory(): Memory } }).hydverse.memory());

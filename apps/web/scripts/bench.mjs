@@ -1,5 +1,5 @@
 // Measures the built game in installed Chrome on this machine's display.
-// Usage: pnpm bench [--resolution=960x540] [--distance=300] [--quality=low] [--time=night] [--materials=basic] [--scale=0.8] [--scene=synthetic] [--start=metres] [--route=hitec] [--vehicle=bike] [--warmup=15] [--duration=90]
+// Usage: pnpm bench [--resolution=960x540] [--distance=300] [--quality=low] [--time=night] [--materials=basic] [--scale=0.8] [--scene=synthetic] [--start=metres] [--route=hitec] [--vehicle=bike] [--warmup=15] [--duration=90] [--traffic=normal]
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +9,7 @@ import { preview } from 'vite';
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.resolve(web, '../../artifacts/bench');
-const allowed = ['resolution', 'distance', 'materials', 'scale', 'warmup', 'duration', 'scene', 'start', 'route', 'vehicle', 'quality', 'time'];
+const allowed = ['resolution', 'distance', 'materials', 'scale', 'warmup', 'duration', 'scene', 'start', 'route', 'vehicle', 'quality', 'time', 'traffic'];
 const query = new URLSearchParams({ bench: '1' });
 for (const arg of process.argv.slice(2)) {
   const [, key, value] = /^--([a-z]+)=(.+)$/.exec(arg) ?? [];

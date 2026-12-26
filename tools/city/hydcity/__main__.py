@@ -13,6 +13,7 @@ from .build import compile_map, write
 from .checks import run
 from .dress import dress
 from .skyline import skyline
+from .solids import solids
 from .source import load
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -39,6 +40,7 @@ def main() -> int:
     manifest = write(ctx, ROOT / "apps/web/public/maps" / args.map, checks)
     dress(ctx, ROOT / "apps/web/public/maps" / args.map, json.loads(marks.read_text("utf8")) if marks.exists() else {"landmarks": []})
     skyline(ctx, ROOT / "apps/web/public/maps" / args.map, folder / "horizon.json.gz")
+    manifest = solids(ROOT / "apps/web/public/maps" / args.map)
     if args.overlay:
         from .overlay import draw
         draw(ctx, ROOT / "artifacts/map/overview.png")

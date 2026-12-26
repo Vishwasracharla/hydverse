@@ -14,6 +14,7 @@ import {
 import type { OnlineRoom } from './online';
 import { internalSize, type BenchPlan, type GraphicsSettings } from './settings';
 import { EngineSound } from './sound';
+import { SoloTraffic } from './traffic';
 import { Visuals } from '../visual/visuals';
 import { QUALITY } from '../visual/quality';
 import type { World } from './world';
@@ -115,6 +116,8 @@ export class Game {
   private readonly figures = new Map<string, Figure>();
   private readonly shown = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'foot' as CameraTarget['mode'] };
   private readonly beacon = createBeacon();
+  /** Null in rooms and in the test scene */
+  private readonly traffic: SoloTraffic | null;
   private bench: BenchmarkRun | null = null;
   private lastFrameMs: number | null = null;
   private lastHudMs = 0;
@@ -149,6 +152,7 @@ export class Game {
       }
     }
     const game = new Game(renderer, scene, visuals, fault, canvas, world, sim, capabilities, settings, scripted, events, online);
+    await game.traffic?.setLevel(settings.traffic);
     await game.prepare();
     return game;
   }
@@ -184,6 +188,7 @@ export class Game {
       this.net = null;
       this.player = this.addSoloWorld();
     }
+    this.traffic = online || world.id !== 'hyd-bridge' ? null : new SoloTraffic(world, sim, scene, visuals?.library ?? null, this.follow.camera);
     this.actors = sim.vehicles.map((vehicle) => {
       const model = visuals?.vehicle(vehicle.kind) ?? createVehicleModel(vehicle.kind);
       this.scene.add(model.root);
@@ -314,6 +319,7 @@ export class Game {
       this.world.setMaterials(settings.materials);
       this.scene.fog = new THREE.Fog(SKY, 0, settings.drawDistance * 0.6);
     }
+    if (!this.bench) void this.traffic?.setLevel(settings.traffic);
     this.resize();
   }
 
@@ -327,10 +333,12 @@ export class Game {
     this.ease = { scale: 1, since: 0 };
     this.resize();
     this.bench = new BenchmarkRun(plan);
+    void this.traffic?.setLevel(plan.traffic ?? 'off');
   }
 
   cancelBenchmark(): void {
     this.bench = null;
+    void this.traffic?.setLevel(this.settings.traffic);
     this.reset();
   }
 
@@ -351,6 +359,7 @@ export class Game {
     sim.seat(player, vehicle, 'driver');
     sim.syncTiles(true);
     this.driver.reset(this.world.startIndex);
+    this.traffic?.reset();
     this.settle();
   }
 
@@ -393,6 +402,7 @@ export class Game {
       const at = this.driver.spawn(Math.round(metres / 3) % this.world.route.length);
       this.spawns[0]!.vehicle.place(at.x, at.y, at.z, at.heading);
     },
+    traffic: () => this.traffic?.list() ?? [],
     memory: () => ({
       geometries: this.renderer.info.memory.geometries, textures: this.renderer.info.memory.textures,
       tiles: this.world.loadedTiles, colliders: this.sim.world.colliders.len(), collisionTiles: this.sim.loadedTiles,
@@ -404,6 +414,7 @@ export class Game {
     this.abort.abort();
     this.observer.disconnect();
     this.input.dispose();
+    this.traffic?.dispose();
     this.world.dispose();
     this.sound.dispose();
     for (const a of this.actors) a.model.dispose();
@@ -428,12 +439,14 @@ export class Game {
   }
 
   private step(): void {
+    this.traffic?.step();
     if (this.net) {
       this.net.step(this.input.read(this.follow.yaw), performance.now());
     } else if (this.bench) {
       const { vehicle } = this.spawns[0]!;
       const t = vehicle.body.translation();
-      const input = this.driver.drive({ x: t.x, z: t.z, heading: vehicle.heading, speed: vehicle.speed });
+      const drive = this.driver.drive({ x: t.x, z: t.z, heading: vehicle.heading, speed: vehicle.speed });
+      const input = this.traffic?.careful(drive, vehicle) ?? drive;
       this.sim.step(new Map([[ME, IDLE]]), { vehicle, input });
     } else {
       this.sim.step(new Map([[ME, this.input.read(this.follow.yaw)]]));
@@ -593,6 +606,7 @@ export class Game {
       this.follow.camera.lookAt(this.fixedView.at);
     }
     this.visuals?.update(camera.position, this.fixedView ? camera.position.x : shown.x, this.fixedView ? this.world.provider.ground?.(camera.position.x, camera.position.z) ?? 0 : shown.y, this.fixedView ? camera.position.z : shown.z, dt, [shown.x + v.x * 6, shown.z + v.z * 6]);
+    this.traffic?.show(alpha, this.visuals?.dark ?? false);
     this.renderer.render(this.scene, camera);
 
     const mainMs = performance.now() - started;
@@ -612,10 +626,11 @@ export class Game {
         capabilities: this.capabilities,
         viewport: { width: window.innerWidth, height: window.innerHeight },
         internalResolution: { ...this.internal },
-        settings: { ...this.settings },
+        settings: { ...this.settings, traffic: this.bench.plan.traffic ?? 'off' },
         simulationSecondsDropped: this.stepper.droppedSeconds,
       });
       this.bench = null;
+      void this.traffic?.setLevel(this.settings.traffic);
       this.reset();
       this.events.onBenchmark(result);
     }

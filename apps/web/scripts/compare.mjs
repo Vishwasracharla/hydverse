@@ -45,7 +45,7 @@ try {
   let loaded = null, styled = null;
   for (const [key, view] of Object.entries(views)) {
     if (only && !only.includes(key)) continue;
-    const query = [`debug&start=${view.start ?? 300}`, view.route && `route=${view.route}`, view.query, flag('query')].filter(Boolean).join('&');
+    const query = [`debug&start=${view.start ?? 300}`, view.route && `route=${view.route}`, view.query, flag('query'), 'traffic=off'].filter(Boolean).join('&');
     if (query !== loaded || !view.from) {
       await page.goto(`http://127.0.0.1:${port}/?${query}`);
       await page.getByTestId('road').waitFor({ timeout: 60000 });

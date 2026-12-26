@@ -14,7 +14,7 @@ export interface World {
   /** Closed route for spawning and the scripted drive */
   readonly route: readonly RoutePoint[];
   readonly startIndex: number;
-  readonly graph: Pick<RoadGraph, 'edges' | 'water' | 'cuts' | 'rail' | 'stations' | 'places'>;
+  readonly graph: Pick<RoadGraph, 'edges' | 'restrictions' | 'water' | 'cuts' | 'rail' | 'stations' | 'places'>;
   readonly meetingPoint: { x: number; y: number; z: number; name: string } | null;
   /** Set while map files cannot be fetched. */
   readonly problem: string | null;

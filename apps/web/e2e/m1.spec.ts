@@ -19,7 +19,7 @@ test('drives onto the bridge with attribution and road names', async ({ page }) 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.goto('/?start=330&distance=300');
+  await page.goto('/?start=330&distance=300&traffic=off');
   await expect(page.getByTestId('road')).toHaveText('Durgam Cheruvu Bridge', { timeout: 20000 });
   await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
   await expect(page.getByText('This is not Hyderabad')).toHaveCount(0);

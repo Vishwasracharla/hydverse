@@ -1,5 +1,5 @@
 import {
-  MAP_FORMAT, Relief, RoadIndex, SOLID_LAYERS, readLayer, type MapManifest, type RoadGraph, type RoutePoint, type TileEntry, type TileProvider,
+  MAP_FORMAT, Relief, RoadIndex, SOLID_LAYERS, StreetObjects, readLayer, type MapManifest, type RoadGraph, type RoutePoint, type TileEntry, type TileProvider,
 } from '@hydverse/sim';
 import * as THREE from 'three';
 import type { Visuals } from '../visual/visuals';
@@ -23,6 +23,8 @@ export interface BridgeData {
   manifest: MapManifest;
   graph: RoadGraph;
   relief: Relief | null;
+  /** Null for a map built before street objects were solid */
+  objects: StreetObjects | null;
 }
 
 /** Returns null when the map has not been built. Throws when it is present but unusable. */
@@ -32,12 +34,18 @@ export async function loadBridge(base = `${import.meta.env.BASE_URL}maps/hyd-bri
   if (!head.ok || !head.headers.get('content-type')?.includes('json')) return null;
   const manifest = (await head.json()) as MapManifest;
   if (manifest.format !== MAP_FORMAT) throw new Error('The map was built by a different version. Run pnpm map:build again.');
-  const version = `?v=${manifest.mapHash.slice(0, 12)}`, { terrain } = manifest;
-  const [response, heights] = await Promise.all([fetch(`${base}graph.json${version}`), terrain && fetch(`${base}${terrain.file}${version}`)]);
+  const version = `?v=${manifest.mapHash.slice(0, 12)}`, { terrain, solids } = manifest;
+  const [response, heights, shapes] = await Promise.all([
+    fetch(`${base}graph.json${version}`), terrain && fetch(`${base}${terrain.file}${version}`), solids && fetch(`${base}${solids.file}${version}`),
+  ]);
   if (!response.ok) throw new Error(`Map file graph.json is missing (${response.status}).`);
   if (heights && !heights.ok) throw new Error(`Map file ${terrain!.file} is missing (${heights.status}).`);
+  if (shapes && !shapes.ok) throw new Error(`Map file ${solids!.file} is missing (${shapes.status}).`);
   const graph = (await response.json()) as RoadGraph;
-  return { base, manifest, graph, relief: heights && new Relief(terrain!, await heights.arrayBuffer()) };
+  return {
+    base, manifest, graph, relief: heights && new Relief(terrain!, await heights.arrayBuffer()),
+    objects: shapes ? new StreetObjects(manifest, await shapes.arrayBuffer()) : null,
+  };
 }
 
 /** One floor of a generic facade. The bottom-left corner is plain wall, which roofs sample. */
@@ -121,7 +129,7 @@ export class BridgeWorld implements World {
       (tile, buffer) => this.waiting.push({ tile, buffer }),
       (tile) => this.drop(tile),
     );
-    const { relief } = data;
+    const { relief, objects } = data;
     const s = manifest.tileSize;
     const xs = manifest.tiles.map((t) => t.x);
     const zs = manifest.tiles.map((t) => t.z);
@@ -130,6 +138,7 @@ export class BridgeWorld implements World {
       bounds: { minX: Math.min(...xs) * s, maxX: (Math.max(...xs) + 1) * s, minZ: Math.min(...zs) * s, maxZ: (Math.max(...zs) + 1) * s },
       has: (tx, tz) => this.store.has(tx, tz),
       ...(relief ? { ground: (x: number, z: number) => relief.height(x, z) } : {}),
+      ...(objects ? { objects: (tx: number, tz: number) => objects.at(tx, tz) } : {}),
       solids: (tx, tz) => {
         const loaded = this.store.get(tx, tz);
         if (!loaded) return null;

@@ -18,14 +18,14 @@ try {
   const { port } = server.httpServer.address();
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   for (const start of stops.length ? stops : [30, 330, 520, 2900]) {
-    await page.goto(`http://127.0.0.1:${port}/?route=${route}&start=${start}`);
+    await page.goto(`http://127.0.0.1:${port}/?traffic=off&route=${route}&start=${start}`);
     await page.getByTestId('road').waitFor();
     await page.waitForTimeout(700);
     await page.screenshot({ path: path.join(out, `${route === 'loop' ? 'street' : route}-${start}.png`) });
     console.log(start, await page.getByTestId('speed').textContent(), await page.getByTestId('road').textContent());
   }
   if (route === 'loop') {
-    await page.goto(`http://127.0.0.1:${port}/?start=330&vehicle=bike`);
+    await page.goto(`http://127.0.0.1:${port}/?traffic=off&start=330&vehicle=bike`);
     await page.getByTestId('road').waitFor();
     const shot = (name) => page.screenshot({ path: path.join(out, `${name}.png`) });
     await page.keyboard.down('KeyW');
@@ -35,7 +35,7 @@ try {
     await shot('bike');
     await page.keyboard.up('KeyD');
     await page.keyboard.up('KeyW');
-    await page.goto(`http://127.0.0.1:${port}/?start=30`);
+    await page.goto(`http://127.0.0.1:${port}/?traffic=off&start=30`);
     await page.getByText('Get out').waitFor();
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(500);

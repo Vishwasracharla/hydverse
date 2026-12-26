@@ -2,7 +2,15 @@
 name = "hydcity"
 version = "0.1.0"
 requires-python = ">=3.10"
-dependencies = ["mapbox-earcut", "matplotlib", "numpy", "pyproj", "scipy", "shapely>=2.1"]
+dependencies = [
+    "mapbox-earcut",
+    "matplotlib",
+    "numpy",
+    "pillow>=12.3.0",
+    "pyproj",
+    "scipy",
+    "shapely>=2.1",
+]
 
 [dependency-groups]
 dev = ["pytest"]
