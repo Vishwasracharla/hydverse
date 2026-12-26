@@ -23,8 +23,8 @@ export const PLACES: readonly Place[] = [
   { id: 'gachibowli', name: 'Gachibowli', about: 'The flyover, before the junction', route: 'financial', metres: 450 },
   { id: 'financial', name: 'Financial District', about: 'ISB Road, past the Microsoft campus', route: 'financial', metres: 4200 },
   { id: 'jubilee-45', name: 'Jubilee Hills Road 45', about: 'Road Number 45, east of the lake', route: 'loop', metres: 2800 },
-  { id: 'check-post', name: 'Jubilee Hills Check Post', about: 'Road Number 36, coming up to the junction', route: 'drive-madhapur-jubilee-hills', metres: 3300 },
-  { id: 'banjara', name: 'Banjara Hills', about: 'Road Number 10', route: 'drive-jubilee-hills-banjara-hills', metres: 1380 },
+  { id: 'check-post', name: 'Jubilee Hills Check Post', about: 'The start of Road No 2, towards Banjara Hills', route: 'drive-jubilee-hills-banjara-hills', metres: 30 },
+  { id: 'banjara', name: 'Banjara Hills', about: 'Road No. 10', route: 'drive-jubilee-hills-banjara-hills', metres: 1380 },
 ];
 
 export const placeAt = (start: Pick<Start, 'route' | 'metres'>): Place | null =>

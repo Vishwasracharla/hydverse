@@ -14,6 +14,8 @@ const NEAR: Record<string, { road: string; spot?: [string, number] }> = {
   gachibowli: { road: 'Gachibowli Flyover', spot: ['Gachibowli Junction', 250] },
   financial: { road: 'ISB Road', spot: ['Microsoft', 600] },
   'jubilee-45': { road: 'Road Number 45' },
+  'check-post': { road: 'Road No 2', spot: ['Jubilee Hills Checkpost', 320] },
+  banjara: { road: 'Road No. 10' },
 };
 
 describe.skipIf(!existsSync(`${MAP}manifest.json`))('starting places', () => {

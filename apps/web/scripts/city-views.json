@@ -273,8 +273,8 @@
   "query": "time=sunset"
  },
  "check-post": {
-  "route": "drive-madhapur-jubilee-hills",
-  "start": 3300,
+  "route": "drive-jubilee-hills-banjara-hills",
+  "start": 30,
   "query": "time=morning"
  },
  "check-post-air": {

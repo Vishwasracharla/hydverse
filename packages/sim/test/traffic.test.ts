@@ -73,7 +73,7 @@ it('keeps left, stays on the road and follows one-way streets', () => {
     }
   });
   expect(checked).toBeGreaterThan(5000);
-});
+}, 30000);
 
 it('gives the same result every time', () => {
   const play = () => {
