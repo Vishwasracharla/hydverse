@@ -43,7 +43,7 @@ const GRAVITY = 14;
 const PEOPLE_GROUPS = 0x00020000;
 /** Street objects stop everything except the camera, which would jump at every lamp post. */
 const OBJECT_GROUPS = 0xfffffffb;
-const CAMERA_GROUPS = 0x0004ffff;
+export const CAMERA_GROUPS = 0x0004ffff;
 
 export type PlayerState = [x: number, y: number, z: number, heading: number, fall: number, grounded: 0 | 1, speed: number];
 

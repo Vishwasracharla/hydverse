@@ -15,7 +15,7 @@ async function open(browser: Browser, path: string): Promise<Page> {
   return page;
 }
 async function host(browser: Browser, name: string): Promise<{ page: Page; code: string }> {
-  const page = await open(browser, '/?debug&distance=300');
+  const page = await open(browser, '/?debug&distance=300&traffic=off');
   await page.getByRole('button', { name: 'Play with friends' }).click({ timeout: 40000 });
   await page.getByLabel('Your name').fill(name);
   await page.getByRole('button', { name: 'Create a private room' }).click();
@@ -24,7 +24,7 @@ async function host(browser: Browser, name: string): Promise<{ page: Page; code:
   return { page, code };
 }
 async function join(browser: Browser, code: string, name: string): Promise<Page> {
-  const page = await open(browser, `/?debug&distance=300&join=${code}`);
+  const page = await open(browser, `/?debug&distance=300&traffic=off&join=${code}`);
   await page.getByLabel('Your name').fill(name);
   await page.getByRole('button', { name: 'Join room' }).click();
   await expect(page.getByRole('button', { name: 'Room (2)' })).toBeEnabled({ timeout: 40000 });
@@ -105,7 +105,7 @@ test('explains a bad code and an offline server, and still works alone', async (
   await expect(b.getByText('Enter the 8-letter code')).toBeVisible();
 
   // This address has the game but no room server.
-  await page.goto('/?debug&distance=300');
+  await page.goto('/?debug&distance=300&traffic=off');
   await page.getByRole('button', { name: 'Play with friends' }).click({ timeout: 40000 });
   await page.getByRole('button', { name: 'Create a private room' }).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Could not reach the game server', { timeout: 15000 });

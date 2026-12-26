@@ -76,7 +76,7 @@ export function Settings(p: Props) {
           <h3>Graphics</h3>
           <label>
             Quality
-            <select value={settings.quality} onChange={(e) => p.onSettings({ ...PRESETS[e.target.value as GraphicsSettings['quality']], time: settings.time, materials: settings.materials })}>
+            <select value={settings.quality} onChange={(e) => p.onSettings({ ...PRESETS[e.target.value as GraphicsSettings['quality']], time: settings.time, materials: settings.materials, traffic: settings.traffic })}>
               <option value="low">Low</option>
               <option value="medium">Medium</option>
               <option value="high">High</option>
@@ -108,6 +108,14 @@ export function Settings(p: Props) {
               <option value="900">900 m</option>
               <option value="600">600 m</option>
               <option value="300">300 m</option>
+            </select>
+          </label>
+          <label>
+            Traffic{p.online && ' (off in rooms)'}
+            <select disabled={p.online} value={p.online ? 'off' : settings.traffic} onChange={(e) => change({ traffic: e.target.value as GraphicsSettings['traffic'] })}>
+              <option value="off">Off</option>
+              <option value="light">Light</option>
+              <option value="normal">Normal</option>
             </select>
           </label>
           <label>

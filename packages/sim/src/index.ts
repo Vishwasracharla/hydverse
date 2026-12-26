@@ -9,3 +9,5 @@ export * from './relief';
 export * from './streetObjects';
 export * from './routeDriver';
 export * from './layout';
+export * from './traffic';
+export * from './trafficBodies';

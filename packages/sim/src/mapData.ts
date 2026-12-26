@@ -36,6 +36,8 @@ export interface RoadEdge {
 }
 export interface RoadGraph {
   edges: RoadEdge[];
+  /** Turns that are not allowed, by way and node */
+  restrictions?: { from: number; via: string; to: number }[];
   /** Lake outlines as x, z pairs */
   water: [number, number][][];
   /** Where roads leave the built area. */
