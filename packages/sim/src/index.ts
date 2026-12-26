@@ -6,3 +6,4 @@ export * from './syntheticTrack';
 export * from './mapData';
 export * from './roadIndex';
 export * from './routeDriver';
+export * from './layout';

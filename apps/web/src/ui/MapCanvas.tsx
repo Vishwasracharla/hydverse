@@ -87,6 +87,7 @@ export function MapCanvas({ world, view, full }: { world: World; view: () => Map
       };
       if (world.meetingPoint) pin(world.meetingPoint.x, world.meetingPoint.z, 'M', '#f0a04b');
       for (const v of now.vehicles) if (!v.mine) pin(v.x, v.z, v.kind === 'car' ? 'C' : 'B', '#e9e4d6');
+      for (const f of now.friends) pin(f.x, f.z, f.initial, '#7cc4f5');
       const [px, py] = at(now.x, now.z);
       g.save();
       g.translate(px, py);

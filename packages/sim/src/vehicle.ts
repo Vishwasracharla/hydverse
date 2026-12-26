@@ -1,4 +1,4 @@
-import type RAPIER from '@dimforge/rapier3d-compat';
+import RAPIER from '@dimforge/rapier3d-compat';
 import { FIXED_DT } from './fixedStep';
 import type { DriveInput } from './input';
 
@@ -38,6 +38,8 @@ export const SPECS: Record<VehicleKind, VehicleSpec> = {
 
 const OFF_ROAD_SPEED = 9;
 const MAX_REVERSE = 6;
+/** Everything except people. Vehicles and people do not push each other. */
+export const WORLD_GROUPS = 0x00010001;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Distance from the ground to the chassis centre at rest. */
@@ -49,6 +51,11 @@ export function headingOf(q: RAPIER.Rotation): number {
   return Math.atan2(fx, -fz);
 }
 export const headingQuat = (heading: number): RAPIER.Rotation => ({ x: 0, y: Math.sin(-heading / 2), z: 0, w: Math.cos(heading / 2) });
+
+export type VehicleState = [
+  x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, vx: number, vy: number, vz: number,
+  wx: number, wy: number, wz: number, steer: number, lean: number, speed: number,
+];
 
 export class Vehicle {
   readonly spec: VehicleSpec;
@@ -62,16 +69,18 @@ export class Vehicle {
   speed = 0;
   lean = 0;
   wheelsDown = 0;
+  /** True when another machine decides where this vehicle is. */
+  remote = false;
   /** Seconds spent overturned. */
   overturned = 0;
 
-  constructor(R: typeof RAPIER, private readonly world: RAPIER.World, readonly id: string, readonly kind: VehicleKind) {
+  constructor(private readonly world: RAPIER.World, readonly id: string, readonly kind: VehicleKind) {
     const spec = (this.spec = SPECS[kind]);
     const [hx, hy, hz] = spec.half;
     const m = spec.mass;
     const box = (a: number, b: number) => (m / 3) * (a * a + b * b);
     this.body = world.createRigidBody(
-      R.RigidBodyDesc.dynamic()
+      RAPIER.RigidBodyDesc.dynamic()
         .setCcdEnabled(true)
         .setAngularDamping(0.6)
         .setCanSleep(false)
@@ -79,7 +88,7 @@ export class Vehicle {
         .setAdditionalMassProperties(m, { x: 0, y: -0.28, z: 0 }, { x: box(0.5, hz), y: box(Math.max(hx, 0.5), hz), z: box(Math.max(hx, 0.5), 0.5) }, { x: 0, y: 0, z: 0, w: 1 }),
     );
     this.collider = world.createCollider(
-      R.ColliderDesc.roundCuboid(hx - 0.08, hy - 0.08, hz - 0.08, 0.08).setTranslation(0, 0.16, 0).setDensity(0).setFriction(0.15).setRestitution(0.05),
+      RAPIER.ColliderDesc.roundCuboid(hx - 0.08, hy - 0.08, hz - 0.08, 0.08).setTranslation(0, 0.16, 0).setDensity(0).setFriction(0.15).setRestitution(0.05),
       this.body,
     );
     this.controller = world.createVehicleController(this.body);
@@ -115,6 +124,32 @@ export class Vehicle {
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.steer = this.speed = this.lean = this.overturned = 0;
+  }
+
+  setRemote(remote: boolean): void {
+    if (this.remote === remote) return;
+    this.remote = remote;
+    this.body.setEnabled(true);
+    this.body.setBodyType(remote ? RAPIER.RigidBodyType.KinematicPositionBased : RAPIER.RigidBodyType.Dynamic, true);
+  }
+
+  /** Position, rotation, velocity, spin, steering, lean and speed. */
+  state(): VehicleState {
+    const { x, y, z } = this.body.translation();
+    const q = this.body.rotation();
+    const v = this.body.linvel();
+    const w = this.body.angvel();
+    return [x, y, z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, w.x, w.y, w.z, this.steer, this.lean, this.speed];
+  }
+
+  apply(s: VehicleState): void {
+    this.body.setTranslation({ x: s[0], y: s[1], z: s[2] }, true);
+    this.body.setRotation({ x: s[3], y: s[4], z: s[5], w: s[6] }, true);
+    if (!this.remote) {
+      this.body.setLinvel({ x: s[7], y: s[8], z: s[9] }, true);
+      this.body.setAngvel({ x: s[10], y: s[11], z: s[12] }, true);
+    }
+    [this.steer, this.lean, this.speed] = [s[13], s[14], s[15]];
   }
 
   /** Applies controls. Call once before each world step. */
@@ -155,7 +190,7 @@ export class Vehicle {
       c.setWheelSteering(i, rear ? 0 : -this.steer);
       c.setWheelFrictionSlip(i, input?.handbrake && rear ? 1.1 : 2.2);
     }
-    c.updateVehicle(FIXED_DT);
+    c.updateVehicle(FIXED_DT, undefined, WORLD_GROUPS);
     this.wheelsDown = [0, 1, 2, 3].filter((i) => c.wheelIsInContact(i)).length;
 
     const up = { x: 2 * (q.x * q.y - q.w * q.z), y: 1 - 2 * (q.x * q.x + q.z * q.z), z: 2 * (q.y * q.z + q.w * q.x) };

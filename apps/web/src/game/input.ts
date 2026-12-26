@@ -78,7 +78,11 @@ export class Input {
     };
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || this.paused) return;
-      if (e.target instanceof HTMLElement && e.target.closest('input, select, button, textarea, a, dialog')) return;
+      if (e.target instanceof HTMLElement) {
+        if (e.target.closest('input, select, textarea, dialog')) return;
+        // A focused button only needs the keys that press it.
+        if (e.target.closest('button, a') && (e.code === 'Space' || e.code === 'Enter')) return;
+      }
       if (e.code === 'Escape') {
         // Otherwise the same press closes the dialog it opens.
         e.preventDefault();
@@ -119,6 +123,8 @@ export class Input {
     this.held.clear();
     this.pressed.clear();
     if (paused && document.pointerLockElement) document.exitPointerLock();
+    // Closing a panel puts focus back on its button, where Space would open it again instead of braking.
+    if (!paused && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
   }
 
   /** Reads one step. Single presses are handed out once. */

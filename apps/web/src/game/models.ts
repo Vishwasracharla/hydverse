@@ -92,10 +92,10 @@ export interface AvatarModel {
   pose(mode: 'walk' | 'sit', phase: number, stride: number): void;
 }
 
-export function createAvatar(): AvatarModel {
+export function createAvatar(shirtColor = '#f0c04b'): AvatarModel {
   const root = new THREE.Group();
   const skin = lambert('#a8714b');
-  const shirt = lambert('#f0c04b');
+  const shirt = lambert(shirtColor);
   const trousers = lambert('#33475b');
   const torso = new THREE.Group();
   root.add(torso);
@@ -121,6 +121,38 @@ export function createAvatar(): AvatarModel {
       arms[1].rotation.x = mode === 'sit' ? 1 : swing * 0.8;
     },
   };
+}
+
+/** A name that stays the same size on screen, so friends can be found from far away. */
+export function createNameTag(name: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d')!;
+  const font = '600 30px system-ui, sans-serif';
+  g.font = font;
+  canvas.width = Math.ceil(g.measureText(name).width) + 28;
+  canvas.height = 48;
+  g.font = font;
+  g.fillStyle = 'rgb(20 27 31 / 0.8)';
+  g.beginPath();
+  g.roundRect(0, 0, canvas.width, canvas.height, 10);
+  g.fill();
+  g.fillStyle = '#ffffff';
+  g.textBaseline = 'middle';
+  g.fillText(name, 14, 25);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false, fog: false }));
+  const height = 0.045;
+  tag.scale.set((height * canvas.width) / canvas.height, height, 1);
+  tag.center.set(0.5, 0);
+  tag.renderOrder = 10;
+  return tag;
+}
+
+export function disposeNameTag(tag: THREE.Sprite): void {
+  tag.material.map?.dispose();
+  tag.material.dispose();
+  tag.removeFromParent();
 }
 
 export function disposeModel(root: THREE.Object3D): void {

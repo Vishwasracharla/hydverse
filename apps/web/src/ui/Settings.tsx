@@ -14,6 +14,8 @@ interface Props {
   settings: GraphicsSettings;
   bindings: Bindings;
   benchSeconds: number;
+  /** Rooms cannot be reset or paused for a benchmark. */
+  online: boolean;
   onSettings(next: GraphicsSettings): void;
   onBindings(next: Bindings): void;
   onBenchmark(): void;
@@ -106,10 +108,10 @@ export function Settings(p: Props) {
             <Stat label="Resolution" value={hud && `${hud.internal.width}×${hud.internal.height}`} />
           </dl>
           <p className="detail">{p.capabilities.renderer}</p>
-          <button type="button" onClick={() => { dialog.current?.close(); p.onBenchmark(); }}>Run benchmark ({p.benchSeconds} s)</button>
+          {!p.online && <button type="button" onClick={() => { dialog.current?.close(); p.onBenchmark(); }}>Run benchmark ({p.benchSeconds} s)</button>}
         </section>
       </div>
-      <button type="button" onClick={() => { p.onReset(); dialog.current?.close(); }}>Restart at the bridge approach</button>
+      {!p.online && <button type="button" onClick={() => { p.onReset(); dialog.current?.close(); }}>Restart at the bridge approach</button>}
     </dialog>
   );
 }

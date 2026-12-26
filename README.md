@@ -1,6 +1,6 @@
 # HYDverse
 
-A browser multiplayer driving game set in Hyderabad. The current build lets you drive a car or motorbike, or walk, around the Durgam Cheruvu Cable Bridge corridor, compiled from OpenStreetMap. Road layout is real. Heights, road widths and building facades are estimates. See PLAN.md for the roadmap and STATUS.md for measured results.
+A browser multiplayer driving game set in Hyderabad. The current build lets you and up to seven friends drive cars and motorbikes, or walk, around the Durgam Cheruvu Cable Bridge corridor, compiled from OpenStreetMap. Road layout is real. Heights, road widths and building facades are estimates. See PLAN.md for the roadmap and STATUS.md for measured results.
 
 ## Run it
 
@@ -10,7 +10,7 @@ Needs Node 22.12 or newer and [uv](https://docs.astral.sh/uv/) for the map compi
 corepack enable pnpm     # once, makes pnpm available
 pnpm setup:local         # once, installs packages and the test browser
 pnpm map:build           # once, downloads the pinned map extract and compiles it
-pnpm dev                 # open the printed address
+pnpm dev                 # open http://localhost:5173, for one player or several windows here
 ```
 
 | Key | On foot | In a vehicle |
@@ -26,11 +26,27 @@ pnpm dev                 # open the printed address
 
 Click the game to look around with the mouse. Without a built map the game opens a labelled synthetic test scene, also available at `/?scene=synthetic`. Add `?start=330` to begin part-way round the loop, in metres, or `?vehicle=bike` to begin on the motorbike.
 
+## Play with friends
+
+```sh
+pnpm play:lan            # builds the game and lets devices on your Wi-Fi in
+```
+
+1. Open the printed network address yourself, such as `http://192.168.1.20:2567`, and choose **Play with friends**, then **Create a private room**.
+2. Send the invite link. Your friend must be on the same network. Your firewall may ask to allow port 2567.
+3. You arrive beside the same car. E drives, F rides as passenger.
+
+A room holds 8 people and is not listed anywhere, so only people with the code can join. Invites work for 6 hours. If someone loses their connection, their seat is kept for 20 seconds, and reloading the page also returns them to it. An empty room closes.
+
+`pnpm play` is the same but accepts only this computer. Neither is meant for the internet: there is no encryption or hosting yet. `PORT`, `MAX_ROOMS` and `INVITE_MINUTES` can be set as environment variables. `/health` reports open rooms and server step time.
+
+The server decides every position, seat and recovery. Browsers send only key presses and camera direction. If the page and server were built from different code or maps, joining is refused with a message to refresh.
+
 ## Check it
 
 ```sh
 pnpm typecheck
-pnpm test
+pnpm test                # includes real-time server tests, about 15 s
 pnpm map:test
 pnpm test:laps           # five simulated laps in each vehicle
 pnpm test:e2e            # behaviour only, not performance

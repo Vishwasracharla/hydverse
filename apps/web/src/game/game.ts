@@ -1,13 +1,17 @@
 import {
   FixedStepper, GameSim, IDLE, PLAYER_CENTRE, RouteDriver, restHeight, type Player, type Spawn, type Vehicle, type VehicleKind,
 } from '@hydverse/sim';
+import type { NetSession } from '@hydverse/protocol';
 import * as THREE from 'three';
 import { BenchmarkRun, type BenchmarkResult, type FrameCost } from './benchmark';
 import { FollowCamera, type CameraTarget } from './camera';
 import type { Capabilities } from './capabilities';
 import { summarize } from './frameStats';
 import { Input, keyLabel, type Bindings } from './input';
-import { createAvatar, createVehicleModel, disposeModel, type VehicleModel } from './models';
+import {
+  createAvatar, createNameTag, createVehicleModel, disposeModel, disposeNameTag, type AvatarModel, type VehicleModel,
+} from './models';
+import type { OnlineRoom } from './online';
 import { internalSize, type BenchPlan, type GraphicsSettings } from './settings';
 import type { World } from './world';
 
@@ -31,6 +35,7 @@ export interface MapView {
   z: number;
   heading: number;
   vehicles: { kind: VehicleKind; x: number; z: number; mine: boolean }[];
+  friends: { initial: string; x: number; z: number }[];
 }
 
 export interface GameEvents {
@@ -76,6 +81,17 @@ class Track {
   }
 }
 
+interface Figure {
+  player: Player;
+  name: string;
+  model: AvatarModel;
+  /** Null for this player */
+  tag: THREE.Sprite | null;
+  track: Track;
+  stride: number;
+}
+const SHIRTS = ['#5aa9e6', '#e0607e', '#7bc86c', '#b28ae0', '#f4844c', '#4fc1b0'];
+
 /** Owns the animation loop. React receives a snapshot four times a second and never per-frame state. */
 export class Game {
   readonly input: Input;
@@ -86,13 +102,12 @@ export class Game {
   private readonly abort = new AbortController();
   private readonly observer: ResizeObserver;
   private readonly driver: RouteDriver;
+  private readonly net: NetSession | null;
   private readonly spawns: { vehicle: Vehicle; at: Spawn }[] = [];
   private readonly player: Player;
   private readonly actors: { vehicle: Vehicle; model: VehicleModel; track: Track; spin: number }[];
-  private readonly avatar = createAvatar();
-  private readonly me = new Track();
+  private readonly figures = new Map<string, Figure>();
   private readonly shown = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'foot' as CameraTarget['mode'] };
-  private stride = 0;
   private bench: BenchmarkRun | null = null;
   private lastFrameMs: number | null = null;
   private lastHudMs = 0;
@@ -101,11 +116,13 @@ export class Game {
 
   static async create(
     canvas: HTMLCanvasElement, world: World, capabilities: Capabilities, settings: GraphicsSettings, scripted: VehicleKind, events: GameEvents,
+    online: OnlineRoom | null = null,
   ): Promise<Game> {
-    const [x, , z] = world.route[world.startIndex]!;
+    const [rx, , rz] = world.route[world.startIndex]!;
+    const { x, z } = online?.start ?? { x: rx, z: rz };
     await world.preload(x, z);
     const sim = await GameSim.create(world.provider, world.roads);
-    return new Game(canvas, world, sim, capabilities, settings, scripted, events);
+    return new Game(canvas, world, sim, capabilities, settings, scripted, events, online);
   }
 
   private constructor(
@@ -117,25 +134,22 @@ export class Game {
     /** Vehicle used for the start and the benchmark drive */
     private readonly scripted: VehicleKind,
     private readonly events: GameEvents,
+    private readonly online: OnlineRoom | null,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.scene.background = new THREE.Color(SKY);
     this.scene.add(new THREE.HemisphereLight('#e8f3ff', '#8c8465', 2.2));
     const sun = new THREE.DirectionalLight('#fff1d6', 2);
     sun.position.set(0.6, 1, 0.4);
-    this.scene.add(sun, world.root, this.avatar.root);
+    this.scene.add(sun, world.root);
 
     this.driver = new RouteDriver(world.route, true);
-    const lane = this.driver.spawn(world.startIndex);
-    // The second vehicle waits on the left, clear of the scripted line.
-    const beside: Spawn = {
-      ...lane,
-      x: lane.x - Math.cos(lane.heading) * 2.4 + Math.sin(lane.heading) * 3,
-      z: lane.z - Math.sin(lane.heading) * 2.4 - Math.cos(lane.heading) * 3,
-    };
-    this.player = sim.addPlayer(ME, lane);
-    for (const [kind, at] of [[scripted, lane], [scripted === 'car' ? 'bike' : 'car', beside]] as const) {
-      this.spawns.push({ vehicle: sim.addVehicle(kind, kind, at), at });
+    if (online) {
+      this.net = online.attach(sim, world.route);
+      this.player = this.net.me;
+    } else {
+      this.net = null;
+      this.player = this.addSoloWorld();
     }
     this.actors = sim.vehicles.map((vehicle) => {
       const model = createVehicleModel(vehicle.kind);
@@ -149,7 +163,8 @@ export class Game {
       menu: () => events.onMenu(),
     });
     this.applySettings(settings);
-    this.reset();
+    if (online) this.settle();
+    else this.reset();
 
     const { signal } = this.abort;
     canvas.addEventListener('webglcontextlost', (e) => {
@@ -165,6 +180,22 @@ export class Game {
     this.renderer.setAnimationLoop((now) => this.frame(now));
   }
 
+  /** The car or motorbike to drive in the lane, and the other waiting on the left, clear of the scripted line. */
+  private addSoloWorld(): Player {
+    const { sim, scripted } = this;
+    const lane = this.driver.spawn(this.world.startIndex);
+    const beside: Spawn = {
+      ...lane,
+      x: lane.x - Math.cos(lane.heading) * 2.4 + Math.sin(lane.heading) * 3,
+      z: lane.z - Math.sin(lane.heading) * 2.4 - Math.cos(lane.heading) * 3,
+    };
+    const player = sim.addPlayer(ME, lane);
+    for (const [kind, at] of [[scripted, lane], [scripted === 'car' ? 'bike' : 'car', beside]] as const) {
+      this.spawns.push({ vehicle: sim.addVehicle(kind, kind, at), at });
+    }
+    return player;
+  }
+
   setBindings(bindings: Bindings): void {
     this.input.bindings = bindings;
   }
@@ -177,6 +208,7 @@ export class Game {
   }
 
   startBenchmark(plan: BenchPlan): void {
+    if (this.online) return;
     this.reset();
     this.bench = new BenchmarkRun(plan);
   }
@@ -186,8 +218,9 @@ export class Game {
     this.reset();
   }
 
-  /** Puts both vehicles back at the start with the player driving the first. */
+  /** Puts both vehicles back at the start with the player driving the first. Rooms are left to the server. */
   reset(): void {
+    if (this.online) return;
     const { player, sim } = this;
     if (player.seat) {
       player.seat.vehicle.occupants[player.seat.name] = null;
@@ -202,10 +235,15 @@ export class Game {
     sim.seat(player, vehicle, 'driver');
     sim.syncTiles(true);
     this.driver.reset(this.world.startIndex);
+    this.settle();
+  }
+
+  /** Starts drawing from the current state, with nothing blended in from before. */
+  private settle(): void {
     this.stepper.reset();
     this.record();
     for (const a of this.actors) a.track.settle();
-    this.me.settle();
+    for (const f of this.figures.values()) f.track.settle();
     this.show(1);
     this.follow.snap(this.shown);
   }
@@ -216,11 +254,18 @@ export class Game {
       vehicles: this.actors.map(({ vehicle, track }) => ({
         kind: vehicle.kind, x: track.shown.p.x, z: track.shown.p.z, mine: this.player.seat?.vehicle === vehicle,
       })),
+      friends: [...this.figures.values()].filter((f) => f.tag && f.player.seat?.vehicle !== (this.player.seat?.vehicle ?? 0))
+        .map((f) => ({ initial: [...f.name][0]!.toUpperCase(), x: f.track.shown.p.x, z: f.track.shown.p.z })),
     };
   }
 
   /** For the streaming test: moves the first vehicle along the route and reports what is held in memory. */
   readonly debug = {
+    drop: () => this.online?.drop(),
+    place: () => ({
+      x: this.shown.x, z: this.shown.z, seat: this.player.seat?.name ?? null, vehicle: this.player.seat?.vehicle.id ?? null,
+      others: [...this.figures.values()].filter((f) => f.tag).map((f) => ({ name: f.name, x: f.track.shown.p.x, z: f.track.shown.p.z })),
+    }),
     jump: (metres: number) => {
       const at = this.driver.spawn(Math.round(metres / 3) % this.world.route.length);
       this.spawns[0]!.vehicle.place(at.x, at.y, at.z, at.heading);
@@ -238,7 +283,7 @@ export class Game {
     this.input.dispose();
     this.world.dispose();
     for (const a of this.actors) disposeModel(a.model.root);
-    disposeModel(this.avatar.root);
+    for (const f of this.figures.values()) this.removeFigure(f);
     this.sim.dispose();
     this.renderer.dispose();
   }
@@ -257,7 +302,9 @@ export class Game {
   }
 
   private step(): void {
-    if (this.bench) {
+    if (this.net) {
+      this.net.step(this.input.read(this.follow.yaw), performance.now());
+    } else if (this.bench) {
       const { vehicle } = this.spawns[0]!;
       const t = vehicle.body.translation();
       const input = this.driver.drive({ x: t.x, z: t.z, heading: vehicle.heading, speed: vehicle.speed });
@@ -269,9 +316,49 @@ export class Game {
   }
 
   private record(): void {
-    for (const { vehicle, track } of this.actors) track.record(vehicle.body.translation(), vehicle.body.rotation());
-    const half = -this.player.heading / 2;
-    this.me.record(this.player.body.translation(), { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) });
+    this.syncFigures();
+    const { player, net } = this;
+    // Hides server corrections on whatever this player controls.
+    const eased = (p: { x: number; y: number; z: number }) =>
+      net ? { x: p.x + net.correction.x, y: p.y + net.correction.y, z: p.z + net.correction.z } : p;
+    const driven = player.seat?.name === 'driver' ? player.seat.vehicle : null;
+    for (const { vehicle, track } of this.actors) {
+      const at = vehicle.body.translation();
+      track.record(vehicle === driven ? eased(at) : at, vehicle.body.rotation());
+    }
+    for (const f of this.figures.values()) {
+      const half = -f.player.heading / 2;
+      const at = f.player.body.translation();
+      f.track.record(f.player === player && !player.seat ? eased(at) : at, { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) });
+    }
+  }
+
+  /** Keeps one avatar per player in the simulation. */
+  private syncFigures(): void {
+    for (const [id, f] of this.figures) {
+      if (this.sim.players.get(id) === f.player) continue;
+      this.removeFigure(f);
+      this.figures.delete(id);
+    }
+    for (const [id, player] of this.sim.players) {
+      if (this.figures.has(id)) continue;
+      const mine = player === this.player;
+      const name = this.online?.roster.find((r) => r.id === id)?.name;
+      // Wait for the name, which can arrive just after the player does.
+      if (!mine && !name) continue;
+      const color = mine ? undefined : SHIRTS[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % SHIRTS.length];
+      const model = createAvatar(color);
+      const tag = mine ? null : createNameTag(name!);
+      this.scene.add(model.root);
+      if (tag) this.scene.add(tag);
+      this.figures.set(id, { player, name: name ?? '', model, tag, track: new Track(), stride: 0 });
+    }
+  }
+
+  private removeFigure(f: Figure): void {
+    f.model.root.removeFromParent();
+    disposeModel(f.model.root);
+    if (f.tag) disposeNameTag(f.tag);
   }
 
   /** Moves the models to the blended state and works out what the camera follows. */
@@ -286,31 +373,45 @@ export class Game {
       for (const w of model.wheels) w.rotation.x = a.spin;
       for (const f of model.front) f.rotation.y = -vehicle.steer;
     }
-    this.me.blend(alpha);
-    const { avatar, player, shown } = this;
-    const { p, q } = this.me.shown;
+    for (const f of this.figures.values()) this.showFigure(f, alpha, dt);
+    const { player, shown } = this;
     const seat = player.seat;
-    avatar.root.visible = !seat || seat.vehicle.kind === 'bike';
     if (seat) {
       const a = this.actors.find((x) => x.vehicle === seat.vehicle)!;
-      // Parent to the bike's body, so the rider leans with it.
-      if (avatar.root.parent !== a.model.body) a.model.body.add(avatar.root);
-      const [sx, sy, sz] = seat.vehicle.spec.seats[seat.name];
-      avatar.root.position.set(sx, sy + restHeight(seat.vehicle.kind) - 0.86, sz + 0.12);
-      avatar.root.quaternion.identity();
-      avatar.pose('sit', 0, 0);
       const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(a.track.shown.q);
       Object.assign(shown, {
         x: a.track.shown.p.x, y: a.track.shown.p.y - restHeight(seat.vehicle.kind), z: a.track.shown.p.z,
         heading: Math.atan2(forward.x, -forward.z), speed: seat.vehicle.speed, mode: seat.vehicle.kind,
       });
     } else {
-      if (avatar.root.parent !== this.scene) this.scene.add(avatar.root);
-      this.stride += player.speed * dt * 2.6;
-      avatar.root.position.set(p.x, p.y - PLAYER_CENTRE, p.z);
-      avatar.root.quaternion.copy(q);
-      avatar.pose('walk', this.stride, Math.min(0.75, player.speed * 0.22));
+      const { p } = this.figures.get(player.id)!.track.shown;
       Object.assign(shown, { x: p.x, y: p.y - PLAYER_CENTRE, z: p.z, heading: player.heading, speed: player.speed, mode: 'foot' });
+    }
+  }
+
+  private showFigure(f: Figure, alpha: number, dt: number): void {
+    f.track.blend(alpha);
+    const { p, q } = f.track.shown;
+    const { root } = f.model;
+    const seat = f.player.seat;
+    root.visible = !seat || seat.vehicle.kind === 'bike';
+    if (seat) {
+      const a = this.actors.find((x) => x.vehicle === seat.vehicle)!;
+      // Parent to the bike's body, so the rider leans with it.
+      if (root.parent !== a.model.body) a.model.body.add(root);
+      const [sx, sy, sz] = seat.vehicle.spec.seats[seat.name];
+      root.position.set(sx, sy + restHeight(seat.vehicle.kind) - 0.86, sz + 0.12);
+      root.quaternion.identity();
+      f.model.pose('sit', 0, 0);
+      // Two names in one vehicle sit one above the other.
+      f.tag?.position.copy(a.track.shown.p).add({ x: 0, y: seat.name === 'driver' ? 1.6 : 2.1, z: 0 });
+    } else {
+      if (root.parent !== this.scene) this.scene.add(root);
+      f.stride += f.player.speed * dt * 2.6;
+      root.position.set(p.x, p.y - PLAYER_CENTRE, p.z);
+      root.quaternion.copy(q);
+      f.model.pose('walk', f.stride, Math.min(0.75, f.player.speed * 0.22));
+      f.tag?.position.set(p.x, p.y + 1.15, p.z);
     }
   }
 
@@ -380,12 +481,17 @@ export class Game {
       road: hit?.onRoad ? hit.edge.name ?? 'Unnamed road' : 'Off road',
       roadEnds: !!hit?.onRoad && world.graph.cuts.some((c) => c.way === hit.edge.way && Math.hypot(c.x - shown.x, c.z - shown.z) < 90),
       prompt,
-      notice: player.notice && player.notice.until > sim.time ? player.notice.text : null,
+      notice: this.notice(),
       loading: !sim.ready(shown.x, shown.z),
       problem: world.problem,
       internal: this.internal,
       bench: this.bench?.progress(now) ?? null,
     });
   }
-}
 
+  private notice(): string | null {
+    const { online, player, sim } = this;
+    if (online) return online.notice && online.notice.until > performance.now() ? online.notice.text : null;
+    return player.notice && player.notice.until > sim.time ? player.notice.text : null;
+  }
+}

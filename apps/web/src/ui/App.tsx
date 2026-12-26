@@ -4,14 +4,24 @@ import { BridgeWorld, loadBridge } from '../game/bridgeWorld';
 import { detectCapabilities } from '../game/capabilities';
 import { Game, type HudSnapshot } from '../game/game';
 import { keyLabel, loadBindings, saveBindings, type Bindings } from '../game/input';
+import { OnlineRoom, savedRoom, type Entry } from '../game/online';
 import { parseUrl, type GraphicsSettings } from '../game/settings';
 import { SyntheticScene } from '../game/syntheticScene';
 import type { World } from '../game/world';
+import { Friends } from './Friends';
 import { MapCanvas } from './MapCanvas';
 import { Settings, Stat } from './Settings';
 
 const capabilities = detectCapabilities();
 const url = parseUrl(window.location.search);
+
+/** Keeps the address shareable and safe to reload. */
+function showCode(code: string | null) {
+  const next = new URL(window.location.href);
+  if (code) next.searchParams.set('join', code);
+  else next.searchParams.delete('join');
+  window.history.replaceState(null, '', next);
+}
 
 async function loadWorld(): Promise<World> {
   if (url.scene === 'synthetic') return new SyntheticScene();
@@ -26,7 +36,11 @@ export function App() {
   const [settings, setSettings] = useState(url.settings);
   const [bindings, setBindings] = useState(loadBindings);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
-  const [panel, setPanel] = useState<'settings' | 'map' | null>(null);
+  const [panel, setPanel] = useState<'settings' | 'map' | 'friends' | null>(url.join ? 'friends' : null);
+  const [online, setOnline] = useState<OnlineRoom | null>(null);
+  const [entering, setEntering] = useState(false);
+  const [entryError, setEntryError] = useState<string | null>(null);
+  const [, refresh] = useState(0);
   const [benchRunning, setBenchRunning] = useState(false);
   const [result, setResult] = useState<BenchmarkResult | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -54,12 +68,15 @@ export function App() {
         onContextLost: () => setFailure('The browser lost its connection to the graphics card. Reload the page to continue.'),
         onMenu: () => setPanel((p) => (p === 'map' ? null : 'settings')),
         onMap: () => setPanel((p) => (p === 'map' ? null : 'map')),
-      });
+      }, online);
       if (cancelled) return created.dispose();
       game.current = created;
+      created.setBindings(loadBindings());
+      created.applySettings(settings);
+      created.input.pause(pausedRef.current);
       setWorld(loaded);
       if (url.debug) Object.assign(window, { hydverse: created.debug });
-      if (url.autoBench) startBenchmark();
+      if (url.autoBench && !online) startBenchmark();
     };
     start().catch((error: unknown) => {
       setFailure(`The game could not start: ${error instanceof Error ? error.message : String(error)}`);
@@ -68,10 +85,50 @@ export function App() {
       cancelled = true;
       game.current?.dispose();
       game.current = null;
+      setWorld(null);
+      setHud(null);
     };
+    // Entering or leaving a room starts a new game on a new canvas.
+  }, [online]);
+
+  const enter = async (entry: Entry, name: string) => {
+    setEntering(true);
+    setEntryError(null);
+    try {
+      const data = await loadBridge();
+      if (!data) throw new Error('Rooms need the real map. Run pnpm map:build, then reload.');
+      const room = await OnlineRoom.enter(entry, name, data.manifest.mapHash);
+      room.onChange = () => refresh((n) => n + 1);
+      room.onEnd = (reason) => {
+        setOnline(null);
+        setEntryError(reason);
+        setPanel('friends');
+      };
+      showCode(room.welcome.code);
+      setBenchRunning(false);
+      setOnline(room);
+      setPanel(entry.kind === 'create' ? 'friends' : null);
+    } catch (error) {
+      setEntryError(error instanceof Error ? error.message : String(error));
+      setPanel('friends');
+    } finally {
+      setEntering(false);
+    }
+  };
+  const leave = () => {
+    online?.leave();
+    showCode(null);
+    setOnline(null);
+    setPanel(null);
+  };
+  useEffect(() => {
+    const token = savedRoom();
+    if (token) void enter({ kind: 'resume', token }, '');
   }, []);
 
-  const menuOpen = panel === 'settings' || result !== null;
+  const menuOpen = panel === 'settings' || panel === 'friends' || result !== null;
+  const pausedRef = useRef(menuOpen);
+  pausedRef.current = menuOpen;
   useEffect(() => game.current?.input.pause(menuOpen), [menuOpen]);
   const mapView = useCallback(() => game.current?.mapView() ?? null, []);
 
@@ -99,7 +156,7 @@ export function App() {
   const move = [bindings.forward, bindings.left, bindings.back, bindings.right].map(keyLabel).join(' ');
   return (
     <>
-      <canvas ref={canvas} className="view" aria-label="Game view" />
+      <canvas key={online?.welcome.code ?? 'solo'} ref={canvas} className="view" aria-label="Game view" />
       <div className="top-left">
         {!world && !failure && <p className="chip" role="status">Loading map…</p>}
         {synthetic && (
@@ -126,7 +183,12 @@ export function App() {
         {benchRunning ? (
           <button type="button" className="primary" onClick={() => { game.current?.cancelBenchmark(); setBenchRunning(false); }}>Cancel benchmark</button>
         ) : (
-          <button type="button" disabled={!world} onClick={() => setPanel('settings')}>Settings (Esc)</button>
+          <>
+            <button type="button" className={online ? undefined : 'primary'} disabled={!world} onClick={() => setPanel('friends')}>
+              {online ? `Room (${online.roster.filter((r) => !r.away).length})` : 'Play with friends'}
+            </button>
+            <button type="button" disabled={!world} onClick={() => setPanel('settings')}>Settings (Esc)</button>
+          </>
         )}
       </div>
 
@@ -135,7 +197,8 @@ export function App() {
           {hud.bench.phase === 'warm-up' ? 'Warming up' : 'Measuring'}: {Math.ceil(hud.bench.secondsLeft)} s left. Keep this tab visible.
         </p>
       )}
-      {hud?.loading && <p className="chip progress" role="status">Loading road…</p>}
+      {online?.reconnecting && <p className="chip progress alert" role="alert">Connection lost. Reconnecting…</p>}
+      {hud?.loading && !online?.reconnecting && <p className="chip progress" role="status">Loading road…</p>}
       {(hud?.notice ?? hud?.prompt) && <p className="chip prompt" role="status">{hud?.notice ?? hud?.prompt}</p>}
 
       <div className="bottom-left">
@@ -155,15 +218,23 @@ export function App() {
       {world && panel === 'map' && (
         <div className="map-panel">
           <MapCanvas world={world} view={mapView} full />
-          <p>M meeting point · C car · B motorbike · orange squares: the map ends here · {keyLabel(bindings.map)} closes the map</p>
+          <p>M meeting point · C car · B motorbike ·{online && ' blue: friends ·'} orange squares: the map ends here · {keyLabel(bindings.map)} closes the map</p>
         </div>
       )}
       {panel === 'settings' && (
         <Settings
           hud={hud} capabilities={capabilities} settings={settings} bindings={bindings}
+          online={online !== null}
           benchSeconds={url.plan.warmupSeconds + url.plan.durationSeconds}
           onSettings={changeSettings} onBindings={changeBindings} onBenchmark={startBenchmark}
           onReset={() => game.current?.reset()} onClose={() => setPanel((p) => (p === 'settings' ? null : p))}
+        />
+      )}
+      {panel === 'friends' && (
+        <Friends
+          online={online} busy={entering} error={entryError} invited={url.join} build={__BUILD_ID__}
+          onEnter={(entry, name) => void enter(entry, name)} onLeave={leave}
+          onClose={() => { setEntryError(null); setPanel((p) => (p === 'friends' ? null : p)); }}
         />
       )}
       {result && <Results result={result} onClose={() => setResult(null)} />}

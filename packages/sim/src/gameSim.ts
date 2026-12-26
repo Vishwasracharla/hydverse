@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { FIXED_DT } from './fixedStep';
 import { IDLE, type DriveInput, type PlayerInput } from './input';
 import type { RoadIndex } from './roadIndex';
-import { Vehicle, headingQuat, restHeight, type SeatName, type VehicleKind } from './vehicle';
+import { Vehicle, WORLD_GROUPS, headingQuat, restHeight, type SeatName, type VehicleKind } from './vehicle';
 
 /** Compiled layers that vehicles and people collide with. */
 export const SOLID_LAYERS = ['floor', 'deck', 'barrier', 'concrete', 'building'] as const;
@@ -28,6 +28,11 @@ const REACH = 1.6;
 const DROWNED = -3;
 const GRAVITY = 14;
 
+/** People pass through each other and are never hit by vehicles. */
+const PEOPLE_GROUPS = 0x00020000;
+
+export type PlayerState = [x: number, y: number, z: number, heading: number, fall: number, grounded: 0 | 1, speed: number];
+
 export class Player {
   readonly body: RAPIER.RigidBody;
   readonly collider: RAPIER.Collider;
@@ -43,11 +48,26 @@ export class Player {
     this.safe = at;
     this.heading = at.heading;
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(at.x, at.y + PLAYER_CENTRE + 0.05, at.z));
-    this.collider = world.createCollider(RAPIER.ColliderDesc.capsule(HALF_HEIGHT, RADIUS), this.body);
+    this.collider = world.createCollider(RAPIER.ColliderDesc.capsule(HALF_HEIGHT, RADIUS).setCollisionGroups(PEOPLE_GROUPS), this.body);
+  }
+
+  state(): PlayerState {
+    const { x, y, z } = this.body.translation();
+    return [x, y, z, this.heading, this.fall, this.grounded ? 1 : 0, this.speed];
+  }
+
+  apply(s: PlayerState): void {
+    this.body.setTranslation({ x: s[0], y: s[1], z: s[2] }, true);
+    this.heading = s[3];
+    this.fall = s[4];
+    this.grounded = s[5] === 1;
+    this.speed = s[6];
   }
 }
 
-/** Authoritative simulation. The same code runs in the browser and, from M3, on the server. */
+let engine: Promise<void> | null = null;
+
+/** Authoritative simulation. The same code runs in the browser and on the server. */
 export class GameSim {
   readonly world: RAPIER.World;
   readonly vehicles: Vehicle[] = [];
@@ -58,7 +78,8 @@ export class GameSim {
   private tick = 0;
 
   static async create(provider: TileProvider, roads: RoadIndex): Promise<GameSim> {
-    await RAPIER.init();
+    // One start only. A second overlapping start swaps the engine's memory under worlds already using it.
+    await (engine ??= RAPIER.init());
     return new GameSim(provider, roads);
   }
 
@@ -80,6 +101,9 @@ export class GameSim {
     wall(cx, maxZ + 1, hx + 3, 1.5);
   }
 
+  /** Set on a client to load ground around one player only. */
+  focus: string | null = null;
+
   get time(): number {
     return this.tick * FIXED_DT;
   }
@@ -88,7 +112,7 @@ export class GameSim {
   }
 
   addVehicle(id: string, kind: VehicleKind, at: Spawn): Vehicle {
-    const vehicle = new Vehicle(RAPIER, this.world, id, kind);
+    const vehicle = new Vehicle(this.world, id, kind);
     vehicle.place(at.x, at.y, at.z, at.heading);
     vehicle.checkpoints.push(at);
     this.vehicles.push(vehicle);
@@ -128,7 +152,7 @@ export class GameSim {
   /** Adds tiles near players and drops far ones. Old ground stays until it is well out of range. */
   syncTiles(all = false): void {
     const s = this.provider.tileSize;
-    const focus = [...this.players.values()].map((p) => p.body.translation());
+    const focus = [...this.players.values()].filter((p) => !this.focus || p.id === this.focus).map((p) => p.body.translation());
     const gap = (tx: number, tz: number, f: { x: number; z: number }) =>
       Math.hypot(Math.max(tx * s - f.x, 0, f.x - (tx + 1) * s), Math.max(tz * s - f.z, 0, f.z - (tz + 1) * s));
     let budget = all ? Infinity : 1;
@@ -187,14 +211,8 @@ export class GameSim {
       if (!p.seat) this.walk(p, input);
     }
     for (const v of this.vehicles) {
+      if (this.hold(v)) continue;
       const t = v.body.translation();
-      const vel = v.body.linvel();
-      const held = !this.ready(t.x, t.z) || !this.ready(t.x + vel.x * 0.6, t.z + vel.z * 0.6);
-      if (v.body.isEnabled() === held) v.body.setEnabled(!held);
-      if (held) {
-        v.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
-        continue;
-      }
       const driver = v.occupants.driver ? inputs.get(v.occupants.driver) ?? IDLE : null;
       const input = autopilot?.vehicle === v ? autopilot.input : driver && { throttle: driver.forward, steer: driver.turn, handbrake: driver.space };
       const road = this.roads.nearest(t.x, v.baseY, t.z);
@@ -203,6 +221,40 @@ export class GameSim {
       if (t.y < DROWNED || v.overturned > 2.5) this.recoverVehicle(v);
     }
     this.world.step();
+    this.carryPassengers();
+  }
+
+  /**
+   * One step of a client's copy of the world. It moves only this player or the vehicle they drive.
+   * Seats, recovery and everyone else come from the server.
+   */
+  stepLocal(id: string, input: PlayerInput): void {
+    this.tick++;
+    if (this.tick % 6 === 0) this.syncTiles();
+    const p = this.players.get(id)!;
+    if (!p.seat) {
+      this.walk(p, input);
+    } else if (p.seat.name === 'driver' && !this.hold(p.seat.vehicle)) {
+      const v = p.seat.vehicle;
+      const t = v.body.translation();
+      const onRoad = this.roads.nearest(t.x, v.baseY, t.z)?.onRoad ?? false;
+      v.drive({ throttle: input.forward, steer: input.turn, handbrake: input.space }, onRoad);
+    }
+    this.world.step();
+    this.carryPassengers();
+  }
+
+  /** Freezes a vehicle whose ground, here or just ahead, has not loaded. */
+  private hold(v: Vehicle): boolean {
+    const t = v.body.translation();
+    const vel = v.body.linvel();
+    const held = !this.ready(t.x, t.z) || !this.ready(t.x + vel.x * 0.6, t.z + vel.z * 0.6);
+    if (v.body.isEnabled() === held) v.body.setEnabled(!held);
+    if (held) v.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
+    return held;
+  }
+
+  private carryPassengers(): void {
     for (const p of this.players.values()) {
       if (!p.seat) continue;
       const { vehicle, name } = p.seat;
@@ -225,7 +277,7 @@ export class GameSim {
     else this.walker.enableSnapToGround(0.35);
     this.walker.computeColliderMovement(p.collider, {
       x: Math.sin(angle) * pace * FIXED_DT, y: p.fall * FIXED_DT, z: -Math.cos(angle) * pace * FIXED_DT,
-    });
+    }, undefined, WORLD_GROUPS);
     p.grounded = this.walker.computedGrounded();
     const m = this.walker.computedMovement();
     p.speed = Math.hypot(m.x, m.z) / FIXED_DT;
@@ -268,6 +320,15 @@ export class GameSim {
     p.collider.setEnabled(false);
     p.fall = 0;
     return true;
+  }
+
+  /** Copies a seat decision made by the server. */
+  setSeat(p: Player, seat: { vehicle: Vehicle; name: SeatName } | null): void {
+    if (p.seat?.vehicle === seat?.vehicle && p.seat?.name === seat?.name) return;
+    if (p.seat && p.seat.vehicle.occupants[p.seat.name] === p.id) p.seat.vehicle.occupants[p.seat.name] = null;
+    p.seat = seat;
+    p.collider.setEnabled(!seat);
+    if (seat) seat.vehicle.occupants[seat.name] = p.id;
   }
 
   private exit(p: Player): void {

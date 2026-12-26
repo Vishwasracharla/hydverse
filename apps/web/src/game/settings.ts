@@ -37,6 +37,8 @@ export interface UrlOptions {
   /** Where the bridge drive starts, in metres along the loop. */
   startMetres: number;
   vehicle: 'car' | 'bike';
+  /** Room code from an invite link */
+  join: string | null;
   /** Exposes a memory probe on window for the streaming test. */
   debug: boolean;
   settings: GraphicsSettings;
@@ -55,6 +57,7 @@ export function parseUrl(search: string): UrlOptions {
   return {
     scene: q.get('scene') === 'synthetic' ? 'synthetic' : 'bridge',
     vehicle: q.get('vehicle') === 'bike' ? 'bike' : 'car',
+    join: q.get('join'),
     debug: q.has('debug'),
     startMetres: start >= 0 && start < 100000 ? start : 0,
     settings: {
