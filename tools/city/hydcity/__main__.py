@@ -1,0 +1,40 @@
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .build import compile_map, write
+from .checks import run
+from .source import load
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="hydcity")
+    parser.add_argument("map", nargs="?", default="hyd-bridge")
+    parser.add_argument("--accept-source", action="store_true", help="record the checksum of a newly reviewed extract")
+    parser.add_argument("--overlay", action="store_true", help="also draw top-down pictures in artifacts/map")
+    args = parser.parse_args()
+    folder = ROOT / "maps" / args.map
+    elements, config = load(folder, folder / ".cache" / "extract.json", accept_new=args.accept_source)
+    ctx = compile_map(elements, config, json.loads((folder / "corrections.json").read_text("utf8")))
+    checks = run(ctx)
+    manifest = write(ctx, ROOT / "apps/web/public/maps" / args.map, checks)
+    if args.overlay:
+        from .overlay import draw
+        draw(ctx, ROOT / "artifacts/map/overview.png")
+        draw(ctx, ROOT / "artifacts/map/bridge-west.png", (-520, -330, 640, 330))
+        draw(ctx, ROOT / "artifacts/map/bridge-east.png", (1400, 300, 2048, 900))
+        draw(ctx, ROOT / "artifacts/map/gachibowli.png", (-3400, -1450, -1850, 0))
+    for r in checks["results"]:
+        print(("ok  " if r["passed"] else "FAIL"), r["name"], json.dumps(r["detail"], default=str)[:900])
+    print(json.dumps(manifest["report"])[:1500])
+    size = sum(t["bytes"] for t in manifest["tiles"]) / 1e6
+    print(f"{len(manifest['tiles'])} tiles, {manifest['triangles']} triangles, {size:.1f} MB, hash {manifest['mapHash'][:12]}")
+    return 0 if checks["passed"] else 1
+
+
+sys.exit(main())
