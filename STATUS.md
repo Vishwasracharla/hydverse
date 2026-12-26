@@ -1,12 +1,12 @@
 # HYDverse build record
 
-M0 and M1 are built and measured on the owner's laptop. The game now opens on the real Durgam Cheruvu bridge corridor. Collision, multiplayer and voice do not exist yet.
+M0, M1 and M2 are built and measured on the owner's laptop. You can drive a car or motorbike and walk in the real Durgam Cheruvu bridge corridor. Multiplayer and voice do not exist yet.
 
 | Milestone | Status | Evidence needed |
 |---|---|---|
 | M0 Laptop | Target met on 2026-12-26 (synthetic scene) | Session 1 below. Repeat on the real scene in M2 |
 | M1 Geography | Automated checks pass on 2026-12-26. Human recognition test pending | Session 2 below |
-| M2 Driving | Pending | Car and bike replays, FPS |
+| M2 Driving | Simulated laps, browser tests and FPS pass on 2026-12-26. Human playtest pending | Session 3 below |
 | M3 Multiplayer | Pending | Two devices, seat races and isolation |
 | M4 Voice | Pending | Three clients, blocked listener and revocation timing |
 | M5 Pilot | Pending | Private tests, deployment and measured capacity |
@@ -14,8 +14,8 @@ M0 and M1 are built and measured on the owner's laptop. The game now opens on th
 
 ## Next action
 
-1. Owner: drive the bridge both ways and say whether it is recognizable and the turns are right. This closes the M1 gate.
-2. M2: add Rapier with the compiled deck, barrier, pier and building meshes as colliders, then the capsule walker.
+1. Owner: drive both vehicles over the bridge and comment on the handling. Confirm the place is recognizable (M1 gate). Let a friend try it without help (M2 gate).
+2. M3: Colyseus room with an invite code that runs the same GameSim on the server.
 
 ## Session entry template
 
@@ -108,3 +108,52 @@ Evidence, kept locally and ignored by git: artifacts/bench/2026-12-26T06-53-08-2
 - Five ground roads beside ramp ends lose up to 3 m of width. The manifest lists them.
 - No collision with buildings, piers or barriers. Water, deck edges and the map boundary stop the car.
 - No metro viaduct, footpaths, trees, signals or signs. No terrain.
+
+## Session 3: 2026-12-26, M2
+
+**Changed:** packages/sim (Rapier world, car, motorbike, walker, seats, recovery, collision tiles), apps/web (tile streaming and eviction, follow camera, models, key remapping, minimap, district map, settings), tools/city (lake outlines for the map). The M0 test scene now runs on the same physics.
+
+**Commands and results**
+
+| Command | Result |
+|---|---|
+| pnpm typecheck | Pass |
+| pnpm test | 50 passed, including one lap in each vehicle |
+| pnpm test:laps | Pass, five laps in each vehicle |
+| pnpm map:build, pnpm map:test | Pass, hash 1ab356082572, 11 passed |
+| pnpm test:e2e | 12 passed, headless, behaviour only |
+| pnpm bench | Pass on the real map with physics |
+
+**Five-lap gate, simulated without a browser:** 8.6 km loop, both vehicles. Each lap ended with parking, getting out, walking, getting back in and recovering.
+
+| | Car | Motorbike |
+|---|---|---|
+| Lap time | 534 s | 528 s |
+| Largest distance from the route line | 1.5 m | 0.5 m |
+| Time airborne or off the road | None | None |
+| Collision tiles held at once | At most 12 | At most 12 |
+
+Replays: artifacts/replay (local, ignored by git).
+
+**Memory in the browser:** five stops around the loop, visited twice at 300 m draw distance. Tiles, meshes and colliders did not build up on the second pass.
+
+**Benchmark:** same machine, window and preset as session 1. Build 8225f09, car.
+
+| Measure | Result | Target |
+|---|---|---|
+| Median FPS | 59.9 | At least 30 |
+| p95 frame time | 16.8 ms | At most 50 ms |
+| Slowest frame | 19.2 ms | |
+| Hitches over 100 ms | 0 | |
+| Main-thread time, p95 | 1.0 ms | |
+| Peak draw calls / triangles / active chunks | 97 / 36,807 / 32 | |
+
+**Limitations and unresolved tests**
+
+- No person has judged the handling, and no friend has tried the game.
+- The five laps ran in simulation. The browser drive covered one benchmark run and separate stops around the loop.
+- The motorbike rests on four close support points, so it cannot fall over sideways. Its lean is visual.
+- Mouse look needs a person to test it. Headless tests cannot lock the pointer.
+- The V key for talking arrives with voice in M4.
+- Distant tiles use plain walls and no road paint. There are no separate low-detail meshes.
+- No sound, traffic or pedestrians.

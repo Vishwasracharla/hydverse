@@ -1,6 +1,6 @@
 # HYDverse
 
-A browser multiplayer driving game set in Hyderabad. The current build lets you drive the Durgam Cheruvu Cable Bridge corridor, compiled from OpenStreetMap. Road layout is real. Heights, road widths and building facades are estimates. See PLAN.md for the roadmap and STATUS.md for measured results.
+A browser multiplayer driving game set in Hyderabad. The current build lets you drive a car or motorbike, or walk, around the Durgam Cheruvu Cable Bridge corridor, compiled from OpenStreetMap. Road layout is real. Heights, road widths and building facades are estimates. See PLAN.md for the roadmap and STATUS.md for measured results.
 
 ## Run it
 
@@ -13,7 +13,18 @@ pnpm map:build           # once, downloads the pinned map extract and compiles i
 pnpm dev                 # open the printed address
 ```
 
-W/S drive and brake, A/D steer, Space handbrake, R reset. Arrow keys also work. Without a built map the game opens a labelled synthetic test scene, also available at `/?scene=synthetic`. Add `?start=330` to begin part-way round the loop, in metres.
+| Key | On foot | In a vehicle |
+|---|---|---|
+| W A S D or arrows | Walk | Drive and steer |
+| Space | Jump | Handbrake |
+| Left Shift | Sprint | |
+| E | Drive the nearest vehicle | Get out when stopped |
+| F | Ride as passenger | |
+| R | Return to safe ground | Return to the last road position |
+| M | Map | Map |
+| Esc | Settings, key changes and graphics | Same |
+
+Click the game to look around with the mouse. Without a built map the game opens a labelled synthetic test scene, also available at `/?scene=synthetic`. Add `?start=330` to begin part-way round the loop, in metres, or `?vehicle=bike` to begin on the motorbike.
 
 ## Check it
 
@@ -21,6 +32,7 @@ W/S drive and brake, A/D steer, Space handbrake, R reset. Arrow keys also work. 
 pnpm typecheck
 pnpm test
 pnpm map:test
+pnpm test:laps           # five simulated laps in each vehicle
 pnpm test:e2e            # behaviour only, not performance
 pnpm build
 pnpm bench               # 105 s in installed Chrome, saves to artifacts/bench
