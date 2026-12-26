@@ -134,7 +134,19 @@ export function viaduct(line: readonly [number, number][], railY: number, at: (x
   }
 }
 
-/** A plain elevated station on the mapped outline: concourse, open platforms, curved roof and stairs. */
+/** Flared top of a metro pier. The straight shaft comes from the map tiles. */
+export function pierHead(x: number, z: number, along: readonly [number, number], under: number, out: Out): void {
+  const f = new Frame([x, 0, z], along, [-along[1], along[0]]), c = rgb('#c4c1b8');
+  const [y0, y1, y2] = [under - 2.6, under - 0.7, under];
+  const corner = (y: number, u: number, w: number) => [f.at(-u, y, w), f.at(u, y, w), f.at(u, y, -w), f.at(-u, y, -w)] as const;
+  const [a, b, d] = [corner(y0, 0.95, 0.95), corner(y1, 1.15, 1.9), corner(y2, 1.15, 1.9)];
+  for (const [lo, hi] of [[a, b], [b, d]] as const) for (let k = 0; k < 4; k++) out.wall.quad(lo[k]!, lo[(k + 1) % 4]!, hi[(k + 1) % 4]!, hi[k]!, c);
+}
+
+/**
+ * Elevated metro station on the mapped outline: leaning concrete walls, a ribbed underside and a thin pitched roof.
+ * The shapes follow photographs of Raidurg station. Sizes are estimates.
+ */
 export function station(s: Station, out: Out, board: NamePlace | null): void {
   // The long side of the outline gives the direction of the track.
   const sides = s.ring.map((p, i) => { const q = s.ring[(i + 1) % s.ring.length]!; return { p, q, l: Math.hypot(q[0] - p[0], q[1] - p[1]) }; }).sort((a, b) => b.l - a.l);
@@ -142,40 +154,43 @@ export function station(s: Station, out: Out, board: NamePlace | null): void {
   const cx = s.ring.reduce((a, r) => a + r[0], 0) / s.ring.length, cz = s.ring.reduce((a, r) => a + r[1], 0) / s.ring.length;
   const d: [number, number] = [(q[0] - p[0]) / L, (q[1] - p[1]) / L];
   const W = Math.max(...s.ring.map((r) => Math.abs((r[0] - cx) * -d[1] + (r[1] - cz) * d[0]))) * 2;
-  const grey = rgb('#c4c6c4'), steel = rgb('#e4e7e8'), glass = rgb('#3f5a66'), blue = rgb('#2f6fa8');
-  const floor = s.y - 5.5, platform = s.y + 1.05, eave = s.y + 4.6;
+  const wall = rgb('#dcd9d0'), rib = rgb('#aaa79e'), steel = rgb('#9aa0a3'), sheet = rgb('#b4b8b8'), dark = rgb('#4a4d50');
+  const e = W / 2, inner = 4.2, platform = s.y + 1.05, lip = platform + 1.3, foot = s.y - 0.9, eave = platform + 4.1, ridge = eave + 1.5;
   for (const side of [1, -1] as const) {
-    const u: [number, number] = [d[0] * side, d[1] * side], w: [number, number] = [-u[1], u[0]];
-    const f = new Frame([cx - (u[0] * L) / 2, 0, cz - (u[1] * L) / 2], u, w), e = W / 2;
-    out.wall.quad(f.at(0, floor, e), f.at(L, floor, e), f.at(L, floor + 1, e), f.at(0, floor + 1, e), grey);
-    out.glass.quad(f.at(0, floor + 1, e - 0.05), f.at(L, floor + 1, e - 0.05), f.at(L, s.y - 0.9, e - 0.05), f.at(0, s.y - 0.9, e - 0.05), glass, [0.8, 0, 0.8, 1]);
-    out.wall.quad(f.at(0, s.y - 0.9, e), f.at(L, s.y - 0.9, e), f.at(L, platform + 1.1, e), f.at(0, platform + 1.1, e), steel);
-    out.trim.box(f, 0, L, s.y - 0.5, s.y - 0.05, e, e + 0.06, blue, 'b');
-    out.wall.quad(f.at(0, platform, e), f.at(0, platform, e - 5), f.at(L, platform, e - 5), f.at(L, platform, e), rgb('#a5a39c'));
-    out.wall.quad(f.at(0, floor, e), f.at(0, floor, -0.01), f.at(L, floor, -0.01), f.at(L, floor, e), shade(grey, 0.6));
-    for (let x = 0; x <= L; x += L / Math.round(L / 3)) out.trim.box(f, x - 0.05, x + 0.05, floor + 1, s.y - 0.9, e - 0.05, e + 0.05, steel, 'b');
-    const bays = Math.round(L / 9);
+    const u: [number, number] = [d[0] * side, d[1] * side], f = new Frame([cx - (u[0] * L) / 2, 0, cz - (u[1] * L) / 2], u, [-u[1], u[0]]);
+    // The outer wall leans out as it rises.
+    out.wall.quad(f.at(0, foot, e - 0.9), f.at(L, foot, e - 0.9), f.at(L, lip, e), f.at(0, lip, e), wall);
+    out.wall.quad(f.at(L, platform, e - 0.35), f.at(0, platform, e - 0.35), f.at(0, lip, e - 0.2), f.at(L, lip, e - 0.2), shade(wall, 0.85));
+    out.wall.quad(f.at(0, lip, e), f.at(L, lip, e), f.at(L, lip, e - 0.2), f.at(0, lip, e - 0.2), wall);
+    // Small openings along the top of the wall
+    for (let x = 4; x < L - 3; x += 4.5) out.fine.box(f, x, x + 0.7, lip - 0.62, lip - 0.34, e - 0.14, e + 0.01, dark, 'b');
+    // Platform, and the ribbed slab below it
+    out.wall.quad(f.at(0, platform, e - 0.3), f.at(L, platform, e - 0.3), f.at(L, platform, inner), f.at(0, platform, inner), rgb('#a5a39c'));
+    out.fine.box(f, 0, L, platform, platform + 0.01, inner, inner + 0.5, rgb('#d9b437'), 'bu');
+    out.wall.quad(f.at(0, foot - 1.5, 1.7), f.at(L, foot - 1.5, 1.7), f.at(L, foot, e - 0.9), f.at(0, foot, e - 0.9), shade(rib, 0.8));
+    for (let x = 0.4; x < L - 0.4; x += 2.6) {
+      const [a, b] = [x, x + 0.45];
+      out.trim.quad(f.at(a, foot - 1.95, 1.7), f.at(b, foot - 1.95, 1.7), f.at(b, foot - 0.12, e - 0.9), f.at(a, foot - 0.12, e - 0.9), rib);
+      out.trim.quad(f.at(a, foot - 1.5, 1.7), f.at(a, foot - 1.95, 1.7), f.at(a, foot - 0.12, e - 0.9), f.at(a, foot, e - 0.9), rib);
+      out.trim.quad(f.at(b, foot - 1.95, 1.7), f.at(b, foot - 1.5, 1.7), f.at(b, foot, e - 0.9), f.at(b, foot - 0.12, e - 0.9), rib);
+    }
+    // Pitched sheet roof over the platforms on steel frames
+    out.trim.quad(f.at(0, eave, e + 0.9), f.at(L, eave, e + 0.9), f.at(L, ridge, 0), f.at(0, ridge, 0), sheet);
+    out.trim.quad(f.at(L, eave - 0.1, e + 0.9), f.at(0, eave - 0.1, e + 0.9), f.at(0, ridge - 0.1, 0), f.at(L, ridge - 0.1, 0), shade(sheet, 0.6));
+    out.trim.bar(f.at(0, eave - 0.05, e + 0.9), f.at(L, eave - 0.05, e + 0.9), 0.1, 0.1, 5, steel);
+    const bays = Math.round(L / 7.5);
     for (let k = 0; k <= bays; k++) {
       const x = 0.3 + ((L - 0.6) * k) / bays;
-      out.trim.bar(f.at(x, platform, e - 0.4), f.at(x, eave, e - 0.4), 0.16, 0.16, 6, steel);
-      if (k % 3 === 1) out.wall.box(f, x - 0.6, x + 0.6, 0, floor, e - 1.8, e - 0.6, shade(grey, 0.9), 'tu');
+      out.trim.bar(f.at(x, platform, e - 1.1), f.at(x, eave + 0.2, e - 1.1), 0.13, 0.13, 6, steel);
+      out.trim.bar(f.at(x, eave - 0.2, e + 0.7), f.at(x, ridge - 0.25, 0), 0.09, 0.09, 5, steel);
+      out.trim.bar(f.at(x, platform + 2.6, e - 1.1), f.at(x, eave - 0.05, e + 0.6), 0.06, 0.06, 4, steel);
     }
-    // Curved roof, open above the tracks
-    const curve = [0, 0.2, 0.42, 0.66, 0.88].map((t) => ({ w: e + 1.4 - t * (e + 1.4), y: eave + Math.sin((t * Math.PI) / 2) * 3 }));
-    curve.slice(1).forEach((c, k) => {
-      const o = curve[k]!;
-      out.trim.quad(f.at(0, o.y, o.w), f.at(L, o.y, o.w), f.at(L, c.y, c.w), f.at(0, c.y, c.w), shade(steel, 0.94));
-      out.trim.quad(f.at(L, o.y - 0.12, o.w), f.at(0, o.y - 0.12, o.w), f.at(0, c.y - 0.12, c.w), f.at(L, c.y - 0.12, c.w), shade(steel, 0.62));
-    });
     if (board) {
-      const h = 1.5, half = (h * board.aspect) / 2;
-      for (const x of [L * 0.2, L * 0.8]) out.name.quad(f.at(x - half, s.y + 0.2, e + 0.14), f.at(x + half, s.y + 0.2, e + 0.14), f.at(x + half, s.y + 0.2 + h, e + 0.14), f.at(x - half, s.y + 0.2 + h, e + 0.14), [1, 1, 1], [...board.uv]);
+      const h = 1.25, half = (h * board.aspect) / 2, y = lip - 0.1;
+      for (const x of [L * 0.2, L * 0.8]) {
+        out.trim.box(f, x - half - 0.06, x + half + 0.06, y - 0.06, y + h + 0.06, e - 0.02, e + 0.08, dark);
+        out.name.quad(f.at(x - half, y, e + 0.1), f.at(x + half, y, e + 0.1), f.at(x + half, y + h, e + 0.1), f.at(x - half, y + h, e + 0.1), [1, 1, 1], board.uv);
+      }
     }
-  }
-  // End walls above the tracks stay open. Only the concourse is closed.
-  for (const side of [1, -1] as const) {
-    const u: [number, number] = [-d[1] * side, d[0] * side], w: [number, number] = [-u[1], u[0]];
-    const f = new Frame([cx - (u[0] * W) / 2, 0, cz - (u[1] * W) / 2], u, w);
-    out.wall.quad(f.at(0, floor, L / 2), f.at(W, floor, L / 2), f.at(W, s.y - 0.4, L / 2), f.at(0, s.y - 0.4, L / 2), grey);
   }
 }

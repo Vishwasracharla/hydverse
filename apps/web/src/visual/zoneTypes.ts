@@ -14,6 +14,8 @@ export interface ZoneFile {
   stations: Station[];
   rail: [number, number][][];
   railY: number;
+  /** Metro piers, with the direction of the track */
+  piers: [x: number, z: number, dx: number, dz: number][];
   bridge?: BridgeData;
 }
 

@@ -250,8 +250,14 @@ def add_metro(tiles: Tiles, spec: dict, nodes: dict, ways: dict, halls: list, re
                     continue
                 for shift in (0, 4, -4, 8, -8, 12, -12):
                     p = part.interpolate(min(max(s + shift, 0), part.length))
-                    around = deck.intersection(p.buffer(7)).centroid
-                    if not blocked.intersects(around):
+                    middle = deck.intersection(p.buffer(7)).centroid
+                    q = part.interpolate(min(s + shift + 0.5, part.length)) if s + shift + 0.5 < part.length else part.interpolate(s + shift - 0.5)
+                    l = max(1e-6, q.distance(p))
+                    across = (-(q.y - p.y) / l, (q.x - p.x) / l)
+                    # The divider is often a little to one side of the deck's middle.
+                    tries = [Point(middle.x + across[0] * k, middle.y + across[1] * k) for k in (0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4)]
+                    around = next((t for t in tries if not blocked.intersects(t)), None)
+                    if around is not None:
                         last.append(around)
                         piers.append({"x": around.x, "z": around.y})
                         tris, _ = walls(around.buffer(1.0, quad_segs=2), 0, low)

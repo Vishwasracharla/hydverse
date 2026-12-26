@@ -21,6 +21,7 @@ CLASS_WIDTH = {
     "primary_link": (5.5, 7.0), "secondary_link": (5.5, 7.0), "tertiary_link": (5.0, 6.6),
     "residential": (5.0, 6.0), "living_street": (4.5, 5.0), "unclassified": (5.0, 6.0), "service": (3.8, 4.5),
 }
+TWO_LANES = 2 * LANE + 0.6
 MAJOR = {"motorway", "motorway_link", "primary", "secondary", "tertiary", "primary_link", "secondary_link", "tertiary_link"}
 
 
@@ -174,7 +175,7 @@ def fit_widths(edges: list[Edge], fixed: set[int], rails: list[LineString]) -> d
         room = gaps.get(e.way)
         if e.way in fixed or not room or len(room) < 2:
             continue
-        limit = max(5.6, float(np.percentile(room, 40)))
+        limit = max(TWO_LANES, float(np.percentile(room, 40)))
         if limit < e.width - 0.2:
             narrowed[e.way] = [round(e.width, 1), round(limit, 1)]
             e.width, e.width_source = limit, "separation"

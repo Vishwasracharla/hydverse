@@ -4,7 +4,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildBridge } from './bridge';
 import { addBuilding, type BuildingMeshes, type RoofProp } from './buildings';
 import { cells } from './grass';
-import { cyberTowers, station, viaduct } from './landmarks';
+import { cyberTowers, pierHead, station, viaduct } from './landmarks';
 import { Mesher, rgb } from './mesher';
 import { nameSheet } from './names';
 import type { Packed, Surface, ZoneFile, ZoneMesh, ZoneRequest, ZoneResult } from './zoneTypes';
@@ -66,6 +66,7 @@ async function build({ url, tileSize, waterY, from, inspect }: ZoneRequest): Pro
     else addBuilding(b, set, roofs, names.place(b.id), inspect ? rgb(SOURCES[b.from ?? 'estimated'] ?? '#ff7a1a') : null);
   }
   for (const s of data.stations) station(s, at(s.ring[0]![0], s.ring[0]![1]), names.place(`station:${s.name}`));
+  for (const [x, z, dx, dz] of data.piers) pierHead(x, z, [dx, dz], data.railY - 1.8, at(x, z));
   for (const l of data.rail) viaduct(l, data.railY, at);
   for (const [key, set] of groups) {
     const [tx, tz] = key.split(',').map(Number) as [number, number];

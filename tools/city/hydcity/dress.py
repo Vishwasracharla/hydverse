@@ -82,6 +82,14 @@ def kind_of(tags: dict, area: float, height: float, seeded: random.Random) -> tu
     return ("office" if roll < 0.4 else "campus" if roll < 0.6 and area > 2500 else "shopping" if roll < 0.75 else "apartment"), False
 
 
+def heading(rail: list, p: dict) -> list[float]:
+    """Direction of the track above a pier."""
+    line = min(rail, key=lambda l: l.distance(Point(p["x"], p["z"])))
+    s = min(max(line.project(Point(p["x"], p["z"])), 1), line.length - 1)
+    a, b = (np.array(line.interpolate(v).coords[0]) for v in (s - 1, s + 1))
+    return [round(float(v), 3) for v in (b - a) / np.linalg.norm(b - a)]
+
+
 def dress(ctx: dict, folder: Path, registry: dict) -> None:
     """One file per finished zone, so the game loads only the zones near the player."""
     zones = [{**t, "file": f"dress-{t['id']}.json"} for t in ctx["config"].get("detailZones", [])]
@@ -447,6 +455,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
         "meshes": meshes, "buildings": buildings, "props": props,
         "stations": [{"id": h["id"], "name": h["name"], "te": h["te"], "ring": [[round(x, 2), round(z, 2)] for x, z in h["shape"].exterior.coords[:-1]], "y": ctx["fixes"]["metro"]["railY"], "landmark": marks.get(h["id"], {}).get("id") if h["id"] else None} for h in halls],
         "rail": [[[round(x, 2), round(z, 2)] for x, z in g.coords] for l in rail for g in lines(l.intersection(zone))], "railY": ctx["fixes"].get("metro", {}).get("railY", 0),
+        "piers": [[round(p["x"], 2), round(p["z"], 2), *heading(rail, p)] for p in (ctx["metro"]["piers"] if ctx["metro"] else []) if zone.contains(Point(p["x"], p["z"]))],
         "crossingsFromSource": drawn,
         **({"bridge": {"chains": chains, "pylons": ctx["pylons"], "cablesPerSide": spec["cablesPerSide"], "mainSpan": spec["mainSpan"]}} if spec and any(zone.contains(Point(p["x"], p["z"])) for p in ctx["pylons"]) else {}),
     }
