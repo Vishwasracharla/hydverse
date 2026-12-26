@@ -14,6 +14,6 @@ function buildId(): string {
 export default defineConfig({
   plugins: [react()],
   define: { __BUILD_ID__: JSON.stringify(buildId()) },
-  build: { chunkSizeWarningLimit: 1000 },
+  build: { chunkSizeWarningLimit: 4000 },
   test: { include: ['test/**/*.test.ts'] },
 });

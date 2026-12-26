@@ -1,12 +1,11 @@
-import { ROAD_WIDTH, TRACK, autopilot, nearestTrack, spawnState, trackPoint } from '@hydverse/sim';
+import { ROAD_WIDTH, RoadIndex, TRACK, nearestTrack, syntheticRoute, trackPoint, type RoadEdge, type RoutePoint, type TileProvider } from '@hydverse/sim';
 import * as THREE from 'three';
 import type { GraphicsSettings } from './settings';
-import type { GroundedState, World } from './world';
+import type { World } from './world';
 
 /** SYNTHETIC TEST SCENE. Invented blocks around an invented loop, only for measuring rendering. */
 const TILE = 256;
 const HALF_WORLD = 512;
-const WORLD_LIMIT = 500;
 const HALF_TILE_DIAGONAL = (TILE * Math.SQRT2) / 2;
 
 function seededRandom(seed: number): () => number {
@@ -62,23 +61,43 @@ export class SyntheticScene implements World {
     this.buildMeshes();
   }
 
-  spawn(): GroundedState {
-    return { ...spawnState(), y: 0.05 };
-  }
+  readonly route = syntheticRoute();
+  readonly startIndex = 0;
+  readonly meetingPoint = null;
+  readonly problem = null;
+  readonly graph: { edges: RoadEdge[]; water: []; cuts: [] } = {
+    edges: [{
+      way: 0, a: 'loop', b: 'loop', name: 'Test loop', class: 'primary', width: ROAD_WIDTH, oneway: false, drivable: true,
+      points: [...TRACK, TRACK[0]!].map((p): RoutePoint => [p.x, 0, p.z]),
+    }],
+    water: [], cuts: [],
+  };
+  readonly roads = new RoadIndex(this.graph.edges);
+  readonly provider: TileProvider = {
+    tileSize: TILE,
+    bounds: { minX: -HALF_WORLD, maxX: HALF_WORLD, minZ: -HALF_WORLD, maxZ: HALF_WORLD },
+    solids: (tx, tz) => {
+      const floor = new Float32Array([0, 0, 0, 0, 0, TILE, TILE, 0, TILE, 0, 0, 0, TILE, 0, TILE, TILE, 0, 0]);
+      const chunk = this.chunkAt((tx + 0.5) * TILE, (tz + 0.5) * TILE);
+      const box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().getAttribute('position');
+      const v = new THREE.Vector3();
+      const building = new Float32Array(chunk.buildings.length * box.count * 3);
+      chunk.buildings.forEach((b, i) => {
+        for (let k = 0; k < box.count; k++) {
+          v.fromBufferAttribute(box, k).applyMatrix4(b.matrix);
+          v.x -= tx * TILE;
+          v.z -= tz * TILE;
+          v.toArray(building, (i * box.count + k) * 3);
+        }
+      });
+      return { floor, building };
+    },
+  };
 
-  autopilot = autopilot;
-
-  heightAt(x: number, z: number): number | null {
-    return Math.max(Math.abs(x), Math.abs(z)) < WORLD_LIMIT ? 0.05 : null;
+  get loadedTiles(): number {
+    return this.chunks.length;
   }
-
-  onRoad(s: GroundedState): boolean {
-    return nearestTrack(s.x, s.z).distance < ROAD_WIDTH / 2;
-  }
-
-  place(): null {
-    return null;
-  }
+  async preload(): Promise<void> {}
 
   private chunkAt(x: number, z: number): Chunk {
     const side = (HALF_WORLD * 2) / TILE;
@@ -99,8 +118,8 @@ export class SyntheticScene implements World {
     };
     TRACK.forEach((p, i) => {
       const chunk = this.chunkAt(p.x, p.z);
-      quad(chunk.roads, i, ROAD_WIDTH / 2, 0.05);
-      if (i % 4 < 2) quad(chunk.dashes, i, 0.12, 0.1);
+      quad(chunk.roads, i, ROAD_WIDTH / 2, 0.04);
+      if (i % 4 < 2) quad(chunk.dashes, i, 0.12, 0.08);
       if (i % 12 === 0) {
         const off = ROAD_WIDTH / 2 + 1.5;
         chunk.lamps.push(new THREE.Matrix4().makeTranslation(p.x + p.dz * off, 3.5, p.z - p.dx * off));
@@ -181,8 +200,7 @@ export class SyntheticScene implements World {
     old.forEach((m) => m.dispose());
   }
 
-  /** Shows tiles near the car and returns how many are active. */
-  updateVisible(x: number, z: number, distance: number): number {
+  update(x: number, z: number, _vx: number, _vz: number, distance: number): number {
     let active = 0;
     for (const c of this.chunks) {
       c.group.visible = Math.hypot(c.x - x, c.z - z) < distance + HALF_TILE_DIAGONAL;
@@ -200,20 +218,3 @@ export class SyntheticScene implements World {
   }
 }
 
-/** Original placeholder car. Its nose points to -Z, which is north at heading 0. */
-export function createCar(): THREE.Group {
-  const car = new THREE.Group();
-  const add = (g: THREE.BufferGeometry, color: string, x: number, y: number, z: number) => {
-    const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color }));
-    mesh.position.set(x, y, z);
-    car.add(mesh);
-  };
-  add(new THREE.BoxGeometry(1.7, 0.6, 3.8), '#e0672f', 0, 0.65, 0);
-  add(new THREE.BoxGeometry(1.45, 0.55, 1.9), '#26343d', 0, 1.2, 0.25);
-  add(new THREE.BoxGeometry(1.5, 0.08, 1.7), '#e0672f', 0, 1.5, 0.25);
-  add(new THREE.BoxGeometry(1.5, 0.14, 0.06), '#d8322c', 0, 0.75, 1.92);
-  add(new THREE.BoxGeometry(1.5, 0.14, 0.06), '#fff4cf', 0, 0.7, -1.92);
-  const wheel = new THREE.CylinderGeometry(0.34, 0.34, 0.22, 12).rotateZ(Math.PI / 2);
-  for (const x of [-0.8, 0.8]) for (const z of [-1.2, 1.2]) add(wheel, '#1d1f21', x, 0.34, z);
-  return car;
-}

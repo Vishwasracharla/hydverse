@@ -1,5 +1,8 @@
 import type { RoutePoint } from './mapData';
-import type { DriveInput, VehicleState } from './vehicle';
+import type { DriveInput } from './input';
+
+/** The part of a vehicle the driver looks at. */
+export interface Drivable { x: number; z: number; heading: number; speed: number }
 
 const CRUISE = 18;
 const LATERAL = 3;
@@ -33,6 +36,15 @@ export class RouteDriver {
     }
   }
 
+  /** Finds the route again after a recovery moved the vehicle back. */
+  resume(x: number, z: number): void {
+    const gap = (i: number) => Math.hypot(this.at(i)[0] - x, this.at(i)[2] - z);
+    let best = this.index;
+    for (let i = this.index - 40; i <= this.index + 10; i++) if (gap(i) < gap(best)) best = i;
+    this.travelled += (best - this.index) * this.spacing;
+    this.index = best;
+  }
+
   private at(i: number): RoutePoint {
     const n = this.points.length;
     return this.points[this.closed ? ((i % n) + n) % n : Math.min(n - 1, Math.max(0, i))]!;
@@ -48,14 +60,14 @@ export class RouteDriver {
     this.travelled = 0;
   }
 
-  spawn(index = 0): VehicleState & { y: number } {
+  spawn(index = 0): { x: number; y: number; z: number; heading: number } {
     this.reset(index);
     const [x, y, z] = this.at(index);
     const [bx, , bz] = this.at(index + 1);
-    return { x, y, z, heading: Math.atan2(bx - x, -(bz - z)), speed: 0, steer: 0 };
+    return { x, y, z, heading: Math.atan2(bx - x, -(bz - z)) };
   }
 
-  drive(s: VehicleState): DriveInput {
+  drive(s: Drivable): DriveInput {
     const distance = (i: number) => Math.hypot(this.at(i)[0] - s.x, this.at(i)[2] - s.z);
     // Only search ahead, so a route that passes over itself cannot jump levels.
     let ahead = 0;

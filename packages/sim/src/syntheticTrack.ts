@@ -52,3 +52,20 @@ export function leftLane(i: number): { x: number; z: number; heading: number } {
     heading: Math.atan2(p.dx, -p.dz),
   };
 }
+
+/** The left lane as an evenly spaced route for the benchmark driver. */
+export function syntheticRoute(spacing = 3): [number, number, number][] {
+  const lane = TRACK.map((_, i) => leftLane(i));
+  const out: [number, number, number][] = [];
+  let carry = 0;
+  lane.forEach((a, i) => {
+    const b = lane[(i + 1) % lane.length]!;
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    for (; carry < length; carry += spacing) {
+      const t = carry / length;
+      out.push([a.x + (b.x - a.x) * t, 0, a.z + (b.z - a.z) * t]);
+    }
+    carry -= length;
+  });
+  return out;
+}

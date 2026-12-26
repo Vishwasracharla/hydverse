@@ -23,8 +23,9 @@ test('drives, brakes and clears held keys on blur', async ({ page }) => {
 
 test('runs a short benchmark and exports it', async ({ page }) => {
   await page.goto('/?scene=synthetic&warmup=1&duration=2');
+  await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: /Run benchmark/ }).click();
-  await expect(page.getByLabel('Render scale')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Cancel benchmark' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Not a valid laptop result' })).toBeVisible({ timeout: 25000 });
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export result' }).click();
@@ -36,8 +37,9 @@ test('runs a short benchmark and exports it', async ({ page }) => {
 
 test('graphics options change the drawing buffer and tiles', async ({ page }) => {
   await page.goto('/?scene=synthetic');
-  const size = () => page.locator('canvas').evaluate((c: HTMLCanvasElement) => `${c.width}x${c.height}`);
+  const size = () => page.getByLabel('Game view').evaluate((c: HTMLCanvasElement) => `${c.width}x${c.height}`);
   await expect.poll(size).toBe('1280x720');
+  await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByLabel('Max resolution').selectOption('960x540');
   await expect.poll(size).toBe('960x540');
   const chunks = async () => Number(await page.locator('dl div', { hasText: 'Active chunks' }).locator('dd').textContent());

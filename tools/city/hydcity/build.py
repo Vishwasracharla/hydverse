@@ -390,6 +390,7 @@ def write(context: dict, out: Path, checks: dict) -> dict:
             "points": [[r(p[0]), r(h), r(p[1])] for p, h in zip(e.points, e.heights)],
         } for e in context["edges"]],
         "restrictions": [{"from": a, "via": str(b), "to": c} for a, b, c in context["restrictions"]],
+        "water": [[[r(x), r(z)] for x, z in p.exterior.simplify(0.5).coords] for p in polygons(context["lake"])],
         "cuts": [{"way": c["way"], "x": r(c["x"]), "z": r(c["z"])} for c in context["cuts"]],
     }, separators=(",", ":"), ensure_ascii=False).encode()
     (out / "graph.json").write_bytes(graph)

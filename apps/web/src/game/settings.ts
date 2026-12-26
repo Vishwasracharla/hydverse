@@ -36,6 +36,9 @@ export interface UrlOptions {
   scene: 'bridge' | 'synthetic';
   /** Where the bridge drive starts, in metres along the loop. */
   startMetres: number;
+  vehicle: 'car' | 'bike';
+  /** Exposes a memory probe on window for the streaming test. */
+  debug: boolean;
   settings: GraphicsSettings;
   autoBench: boolean;
   plan: BenchPlan;
@@ -51,6 +54,8 @@ export function parseUrl(search: string): UrlOptions {
   const start = Number(q.get('start') ?? 0);
   return {
     scene: q.get('scene') === 'synthetic' ? 'synthetic' : 'bridge',
+    vehicle: q.get('vehicle') === 'bike' ? 'bike' : 'car',
+    debug: q.has('debug'),
     startMetres: start >= 0 && start < 100000 ? start : 0,
     settings: {
       resolution: q.get('resolution') === '960x540' ? '960x540' : '1280x720',

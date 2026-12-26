@@ -1,3 +1,4 @@
+import type { VehicleKind } from '@hydverse/sim';
 import type { Capabilities } from './capabilities';
 import { meetsTarget, summarize, type FrameSummary } from './frameStats';
 import type { World } from './world';
@@ -13,6 +14,7 @@ export interface BenchmarkResult {
   schema: 1;
   scene: World['id'];
   mapHash: string | null;
+  vehicle: VehicleKind;
   build: string;
   finishedAt: string;
   plan: BenchPlan;
@@ -68,7 +70,7 @@ export class BenchmarkRun {
   }
 
   finish(
-    env: Pick<BenchmarkResult, 'scene' | 'mapHash' | 'capabilities' | 'viewport' | 'internalResolution' | 'settings' | 'simulationSecondsDropped'>,
+    env: Pick<BenchmarkResult, 'scene' | 'mapHash' | 'vehicle' | 'capabilities' | 'viewport' | 'internalResolution' | 'settings' | 'simulationSecondsDropped'>,
   ): BenchmarkResult {
     const notes: string[] = [];
     if (env.capabilities.software) notes.push('Software rendering: not a GPU measurement.');

@@ -14,6 +14,7 @@
     "preview": "pnpm --filter @hydverse/web preview",
     "typecheck": "pnpm -r --parallel typecheck",
     "test": "pnpm -r --parallel test",
+    "test:laps": "pnpm --filter @hydverse/sim test:laps",
     "test:e2e": "pnpm --filter @hydverse/web test:e2e",
     "bench": "pnpm --filter @hydverse/web bench"
   }

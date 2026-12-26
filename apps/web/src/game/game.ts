@@ -1,69 +1,155 @@
-import { FIXED_DT, FixedStepper, stepVehicle } from '@hydverse/sim';
+import {
+  FixedStepper, GameSim, IDLE, PLAYER_CENTRE, RouteDriver, restHeight, type Player, type Spawn, type Vehicle, type VehicleKind,
+} from '@hydverse/sim';
 import * as THREE from 'three';
 import { BenchmarkRun, type BenchmarkResult, type FrameCost } from './benchmark';
+import { FollowCamera, type CameraTarget } from './camera';
 import type { Capabilities } from './capabilities';
 import { summarize } from './frameStats';
-import { KeyboardInput } from './input';
+import { Input, keyLabel, type Bindings } from './input';
+import { createAvatar, createVehicleModel, disposeModel, type VehicleModel } from './models';
 import { internalSize, type BenchPlan, type GraphicsSettings } from './settings';
-import { createCar } from './syntheticScene';
-import type { GroundedState, Place, World } from './world';
+import type { World } from './world';
 
 export interface HudSnapshot extends FrameCost {
   fps: number;
   p95Ms: number;
+  mode: 'foot' | VehicleKind;
   speedKmh: number;
-  place: Place | null;
+  road: string;
+  roadEnds: boolean;
+  prompt: string | null;
+  notice: string | null;
+  loading: boolean;
+  problem: string | null;
   internal: { width: number; height: number };
   bench: { phase: 'warm-up' | 'measuring'; secondsLeft: number } | null;
 }
 
-interface Events {
+export interface MapView {
+  x: number;
+  z: number;
+  heading: number;
+  vehicles: { kind: VehicleKind; x: number; z: number; mine: boolean }[];
+}
+
+export interface GameEvents {
   onHud(hud: HudSnapshot): void;
   onBenchmark(result: BenchmarkResult): void;
   onContextLost(): void;
+  onMenu(): void;
+  onMap(): void;
 }
 
 const HUD_INTERVAL_MS = 250;
 const WINDOW_FRAMES = 180;
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const ME = 'me';
+const SKY = '#bcd3de';
+
+interface Pose {
+  p: THREE.Vector3;
+  q: THREE.Quaternion;
+}
+const pose = (): Pose => ({ p: new THREE.Vector3(), q: new THREE.Quaternion() });
+
+/** Previous and current state of one body, blended for drawing between fixed steps. */
+class Track {
+  private readonly before = pose();
+  private readonly after = pose();
+  readonly shown = pose();
+
+  record(p: { x: number; y: number; z: number }, q: { x: number; y: number; z: number; w: number }): void {
+    this.before.p.copy(this.after.p);
+    this.before.q.copy(this.after.q);
+    this.after.p.copy(p);
+    this.after.q.copy(q);
+    // A recovery moves a body far in one step. Do not smear across it.
+    if (this.before.p.distanceToSquared(this.after.p) > 9) this.settle();
+  }
+  settle(): void {
+    this.before.p.copy(this.after.p);
+    this.before.q.copy(this.after.q);
+  }
+  blend(alpha: number): void {
+    this.shown.p.lerpVectors(this.before.p, this.after.p, alpha);
+    this.shown.q.slerpQuaternions(this.before.q, this.after.q, alpha);
+  }
+}
 
 /** Owns the animation loop. React receives a snapshot four times a second and never per-frame state. */
 export class Game {
+  readonly input: Input;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(62, 1, 0.5, 1200);
-  private readonly car = createCar();
-  private readonly input: KeyboardInput;
+  private readonly follow = new FollowCamera();
   private readonly stepper = new FixedStepper();
   private readonly abort = new AbortController();
   private readonly observer: ResizeObserver;
-  private previous: GroundedState;
-  private current: GroundedState;
-  private pitch = 0;
+  private readonly driver: RouteDriver;
+  private readonly spawns: { vehicle: Vehicle; at: Spawn }[] = [];
+  private readonly player: Player;
+  private readonly actors: { vehicle: Vehicle; model: VehicleModel; track: Track; spin: number }[];
+  private readonly avatar = createAvatar();
+  private readonly me = new Track();
+  private readonly shown = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'foot' as CameraTarget['mode'] };
+  private stride = 0;
   private bench: BenchmarkRun | null = null;
   private lastFrameMs: number | null = null;
   private lastHudMs = 0;
   private recent: number[] = [];
   private internal = { width: 1, height: 1 };
-  private readonly cameraTarget = new THREE.Vector3();
 
-  constructor(
+  static async create(
+    canvas: HTMLCanvasElement, world: World, capabilities: Capabilities, settings: GraphicsSettings, scripted: VehicleKind, events: GameEvents,
+  ): Promise<Game> {
+    const [x, , z] = world.route[world.startIndex]!;
+    await world.preload(x, z);
+    const sim = await GameSim.create(world.provider, world.roads);
+    return new Game(canvas, world, sim, capabilities, settings, scripted, events);
+  }
+
+  private constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly world: World,
+    private readonly sim: GameSim,
     private readonly capabilities: Capabilities,
     private settings: GraphicsSettings,
-    private readonly events: Events,
+    /** Vehicle used for the start and the benchmark drive */
+    private readonly scripted: VehicleKind,
+    private readonly events: GameEvents,
   ) {
-    this.current = this.previous = world.spawn();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    this.scene.background = new THREE.Color('#bcd3de');
+    this.scene.background = new THREE.Color(SKY);
     this.scene.add(new THREE.HemisphereLight('#e8f3ff', '#8c8465', 2.2));
     const sun = new THREE.DirectionalLight('#fff1d6', 2);
     sun.position.set(0.6, 1, 0.4);
-    this.scene.add(sun, world.root, this.car);
-    this.input = new KeyboardInput(() => this.bench || this.resetCar());
+    this.scene.add(sun, world.root, this.avatar.root);
+
+    this.driver = new RouteDriver(world.route, true);
+    const lane = this.driver.spawn(world.startIndex);
+    // The second vehicle waits on the left, clear of the scripted line.
+    const beside: Spawn = {
+      ...lane,
+      x: lane.x - Math.cos(lane.heading) * 2.4 + Math.sin(lane.heading) * 3,
+      z: lane.z - Math.sin(lane.heading) * 2.4 - Math.cos(lane.heading) * 3,
+    };
+    this.player = sim.addPlayer(ME, lane);
+    for (const [kind, at] of [[scripted, lane], [scripted === 'car' ? 'bike' : 'car', beside]] as const) {
+      this.spawns.push({ vehicle: sim.addVehicle(kind, kind, at), at });
+    }
+    this.actors = sim.vehicles.map((vehicle) => {
+      const model = createVehicleModel(vehicle.kind);
+      this.scene.add(model.root);
+      return { vehicle, model, track: new Track(), spin: 0 };
+    });
+
+    this.input = new Input(canvas, {
+      look: (dx, dy) => this.bench || this.follow.look(dx, dy),
+      map: () => events.onMap(),
+      menu: () => events.onMenu(),
+    });
     this.applySettings(settings);
-    this.resetCar();
+    this.reset();
 
     const { signal } = this.abort;
     canvas.addEventListener('webglcontextlost', (e) => {
@@ -79,22 +165,71 @@ export class Game {
     this.renderer.setAnimationLoop((now) => this.frame(now));
   }
 
+  setBindings(bindings: Bindings): void {
+    this.input.bindings = bindings;
+  }
+
   applySettings(settings: GraphicsSettings): void {
     this.settings = settings;
     this.world.setMaterials(settings.materials);
-    this.scene.fog = new THREE.Fog('#bcd3de', settings.drawDistance * 0.35, settings.drawDistance);
+    this.scene.fog = new THREE.Fog(SKY, settings.drawDistance * 0.35, settings.drawDistance);
     this.resize();
   }
 
   startBenchmark(plan: BenchPlan): void {
-    this.resetCar();
+    this.reset();
     this.bench = new BenchmarkRun(plan);
   }
 
   cancelBenchmark(): void {
     this.bench = null;
-    this.resetCar();
+    this.reset();
   }
+
+  /** Puts both vehicles back at the start with the player driving the first. */
+  reset(): void {
+    const { player, sim } = this;
+    if (player.seat) {
+      player.seat.vehicle.occupants[player.seat.name] = null;
+      player.seat = null;
+    }
+    for (const { vehicle, at } of this.spawns) {
+      vehicle.checkpoints.splice(0, Infinity, at);
+      vehicle.place(at.x, at.y, at.z, at.heading);
+    }
+    const { vehicle, at } = this.spawns[0]!;
+    player.body.setTranslation({ x: at.x, y: at.y + PLAYER_CENTRE, z: at.z }, true);
+    sim.seat(player, vehicle, 'driver');
+    sim.syncTiles(true);
+    this.driver.reset(this.world.startIndex);
+    this.stepper.reset();
+    this.record();
+    for (const a of this.actors) a.track.settle();
+    this.me.settle();
+    this.show(1);
+    this.follow.snap(this.shown);
+  }
+
+  mapView(): MapView {
+    return {
+      x: this.shown.x, z: this.shown.z, heading: this.shown.mode === 'foot' ? this.follow.yaw : this.shown.heading,
+      vehicles: this.actors.map(({ vehicle, track }) => ({
+        kind: vehicle.kind, x: track.shown.p.x, z: track.shown.p.z, mine: this.player.seat?.vehicle === vehicle,
+      })),
+    };
+  }
+
+  /** For the streaming test: moves the first vehicle along the route and reports what is held in memory. */
+  readonly debug = {
+    jump: (metres: number) => {
+      const at = this.driver.spawn(Math.round(metres / 3) % this.world.route.length);
+      this.spawns[0]!.vehicle.place(at.x, at.y, at.z, at.heading);
+    },
+    memory: () => ({
+      geometries: this.renderer.info.memory.geometries, textures: this.renderer.info.memory.textures,
+      tiles: this.world.loadedTiles, colliders: this.sim.world.colliders.len(), collisionTiles: this.sim.loadedTiles,
+    }),
+  };
 
   dispose(): void {
     this.renderer.setAnimationLoop(null);
@@ -102,20 +237,10 @@ export class Game {
     this.observer.disconnect();
     this.input.dispose();
     this.world.dispose();
-    this.car.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        o.geometry.dispose();
-        o.material.dispose();
-      }
-    });
+    for (const a of this.actors) disposeModel(a.model.root);
+    disposeModel(this.avatar.root);
+    this.sim.dispose();
     this.renderer.dispose();
-  }
-
-  private resetCar(): void {
-    this.current = this.previous = this.world.spawn();
-    this.pitch = 0;
-    this.stepper.reset();
-    this.placeCamera(this.current.x, this.current.y, this.current.z, this.current.heading, 1);
   }
 
   private resize(): void {
@@ -127,45 +252,82 @@ export class Game {
     this.internal = next;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(next.width, next.height, false);
-    this.camera.aspect = clientWidth / clientHeight;
-    this.camera.updateProjectionMatrix();
+    this.follow.camera.aspect = clientWidth / clientHeight;
+    this.follow.camera.updateProjectionMatrix();
   }
 
   private step(): void {
-    this.previous = this.current;
-    const input = this.bench ? this.world.autopilot(this.current) : this.input.read();
-    const next = stepVehicle(this.current, input, this.world.onRoad(this.current), FIXED_DT);
-    const y = this.world.heightAt(next.x, next.z, this.current.y);
-    // Water, deck edges and the map boundary stop the car.
-    this.current = y === null ? { ...this.current, speed: 0 } : { ...next, y };
+    if (this.bench) {
+      const { vehicle } = this.spawns[0]!;
+      const t = vehicle.body.translation();
+      const input = this.driver.drive({ x: t.x, z: t.z, heading: vehicle.heading, speed: vehicle.speed });
+      this.sim.step(new Map([[ME, IDLE]]), { vehicle, input });
+    } else {
+      this.sim.step(new Map([[ME, this.input.read(this.follow.yaw)]]));
+    }
+    this.record();
   }
 
-  private placeCamera(x: number, y: number, z: number, heading: number, blend: number): void {
-    this.cameraTarget.set(x - Math.sin(heading) * 8.5, y + 3.75, z + Math.cos(heading) * 8.5);
-    this.camera.position.lerp(this.cameraTarget, blend);
-    this.camera.lookAt(x + Math.sin(heading) * 4, y + 1.15, z - Math.cos(heading) * 4);
+  private record(): void {
+    for (const { vehicle, track } of this.actors) track.record(vehicle.body.translation(), vehicle.body.rotation());
+    const half = -this.player.heading / 2;
+    this.me.record(this.player.body.translation(), { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) });
+  }
+
+  /** Moves the models to the blended state and works out what the camera follows. */
+  private show(alpha: number, dt = 0): void {
+    for (const a of this.actors) {
+      a.track.blend(alpha);
+      const { model, vehicle } = a;
+      model.root.position.copy(a.track.shown.p);
+      model.root.quaternion.copy(a.track.shown.q);
+      model.body.rotation.z = -vehicle.lean;
+      a.spin -= (vehicle.speed * dt) / vehicle.spec.wheelRadius;
+      for (const w of model.wheels) w.rotation.x = a.spin;
+      for (const f of model.front) f.rotation.y = -vehicle.steer;
+    }
+    this.me.blend(alpha);
+    const { avatar, player, shown } = this;
+    const { p, q } = this.me.shown;
+    const seat = player.seat;
+    avatar.root.visible = !seat || seat.vehicle.kind === 'bike';
+    if (seat) {
+      const a = this.actors.find((x) => x.vehicle === seat.vehicle)!;
+      // Parent to the bike's body, so the rider leans with it.
+      if (avatar.root.parent !== a.model.body) a.model.body.add(avatar.root);
+      const [sx, sy, sz] = seat.vehicle.spec.seats[seat.name];
+      avatar.root.position.set(sx, sy + restHeight(seat.vehicle.kind) - 0.86, sz + 0.12);
+      avatar.root.quaternion.identity();
+      avatar.pose('sit', 0, 0);
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(a.track.shown.q);
+      Object.assign(shown, {
+        x: a.track.shown.p.x, y: a.track.shown.p.y - restHeight(seat.vehicle.kind), z: a.track.shown.p.z,
+        heading: Math.atan2(forward.x, -forward.z), speed: seat.vehicle.speed, mode: seat.vehicle.kind,
+      });
+    } else {
+      if (avatar.root.parent !== this.scene) this.scene.add(avatar.root);
+      this.stride += player.speed * dt * 2.6;
+      avatar.root.position.set(p.x, p.y - PLAYER_CENTRE, p.z);
+      avatar.root.quaternion.copy(q);
+      avatar.pose('walk', this.stride, Math.min(0.75, player.speed * 0.22));
+      Object.assign(shown, { x: p.x, y: p.y - PLAYER_CENTRE, z: p.z, heading: player.heading, speed: player.speed, mode: 'foot' });
+    }
   }
 
   private frame(now: number): void {
     const deltaMs = this.lastFrameMs === null ? 0 : now - this.lastFrameMs;
     this.lastFrameMs = now;
     const started = performance.now();
+    const dt = deltaMs / 1000;
 
-    const alpha = this.stepper.advance(deltaMs / 1000, () => this.step());
-    const x = lerp(this.previous.x, this.current.x, alpha);
-    const z = lerp(this.previous.z, this.current.z, alpha);
-    const heading = lerp(this.previous.heading, this.current.heading, alpha);
-    const y = lerp(this.previous.y, this.current.y, alpha);
-    const settle = (rate: number) => 1 - Math.exp((-rate * deltaMs) / 1000);
-    const nose = this.world.heightAt(x + Math.sin(heading) * 1.3, z - Math.cos(heading) * 1.3, y) ?? y;
-    const tail = this.world.heightAt(x - Math.sin(heading) * 1.3, z + Math.cos(heading) * 1.3, y) ?? y;
-    this.pitch = lerp(this.pitch, Math.atan((nose - tail) / 2.6), settle(12));
-    this.car.position.set(x, y, z);
-    this.car.rotation.set(this.pitch, -heading, 0, 'YXZ');
-    // Frame-rate independent smoothing.
-    this.placeCamera(x, y, z, heading, settle(7));
-    const activeChunks = this.world.updateVisible(x, z, this.settings.drawDistance);
-    this.renderer.render(this.scene, this.camera);
+    const alpha = this.stepper.advance(dt, () => this.step());
+    this.show(alpha, dt);
+    const { shown } = this;
+    const mine = this.player.seat?.vehicle;
+    this.follow.update(shown, Math.min(dt, 0.1), (from, direction, max) => this.sim.clearDistance(from, direction, max, mine));
+    const v = mine?.body.linvel() ?? { x: 0, z: 0 };
+    const activeChunks = this.world.update(shown.x, shown.z, v.x, v.z, this.settings.drawDistance);
+    this.renderer.render(this.scene, this.follow.camera);
 
     const mainMs = performance.now() - started;
     const { calls: drawCalls, triangles } = this.renderer.info.render;
@@ -179,6 +341,7 @@ export class Game {
       const result = this.bench.finish({
         scene: this.world.id,
         mapHash: this.world.mapHash,
+        vehicle: this.scripted,
         capabilities: this.capabilities,
         viewport: { width: window.innerWidth, height: window.innerHeight },
         internalResolution: { ...this.internal },
@@ -186,21 +349,43 @@ export class Game {
         simulationSecondsDropped: this.stepper.droppedSeconds,
       });
       this.bench = null;
-      this.resetCar();
+      this.reset();
       this.events.onBenchmark(result);
     }
     if (now - this.lastHudMs >= HUD_INTERVAL_MS) {
       this.lastHudMs = now;
-      const s = summarize(this.recent);
-      this.events.onHud({
-        ...cost,
-        fps: s.medianFps,
-        p95Ms: s.p95Ms,
-        speedKmh: Math.abs(this.current.speed) * 3.6,
-        internal: this.internal,
-        place: this.world.place(this.current),
-        bench: this.bench?.progress(now) ?? null,
-      });
+      this.report(now, cost);
     }
   }
+
+  private report(now: number, cost: FrameCost): void {
+    const { shown, player, sim, world } = this;
+    const hit = world.roads.nearest(shown.x, shown.y, shown.z);
+    const key = this.input.bindings;
+    let prompt: string | null = null;
+    if (!player.seat) {
+      const drive = sim.vehicleInReach(player, 'driver');
+      const ride = sim.vehicleInReach(player, 'passenger');
+      prompt = [drive && `${keyLabel(key.interact)}  Drive ${drive.kind}`, ride && `${keyLabel(key.ride)}  Ride as passenger`].filter(Boolean).join('   ') || null;
+    } else if (Math.abs(player.seat.vehicle.speed) < 1.5 && !this.bench) {
+      prompt = `${keyLabel(key.interact)}  Get out`;
+    }
+    const s = summarize(this.recent);
+    this.events.onHud({
+      ...cost,
+      fps: s.medianFps,
+      p95Ms: s.p95Ms,
+      mode: shown.mode,
+      speedKmh: Math.abs(shown.speed) * 3.6,
+      road: hit?.onRoad ? hit.edge.name ?? 'Unnamed road' : 'Off road',
+      roadEnds: !!hit?.onRoad && world.graph.cuts.some((c) => c.way === hit.edge.way && Math.hypot(c.x - shown.x, c.z - shown.z) < 90),
+      prompt,
+      notice: player.notice && player.notice.until > sim.time ? player.notice.text : null,
+      loading: !sim.ready(shown.x, shown.z),
+      problem: world.problem,
+      internal: this.internal,
+      bench: this.bench?.progress(now) ?? null,
+    });
+  }
 }
+

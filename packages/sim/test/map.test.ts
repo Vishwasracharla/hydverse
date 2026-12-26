@@ -1,33 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import {
-  FIXED_DT, RoadIndex, RouteDriver, SurfaceSampler, stepVehicle,
-  type MapManifest, type RoadEdge, type RoadGraph, type RoutePoint, type TileEntry,
-} from '../src';
-
-/** Floor at y 0 for x 0..8 and a deck at y 6 above it. */
-function fixture() {
-  const quad = (x0: number, x1: number, y: number) => [x0, y, 0, x0, y, 8, x1, y, 8, x0, y, 0, x1, y, 8, x1, y, 0];
-  const tiles: TileEntry[] = [
-    { x: 0, z: 0, file: '', bytes: 0, layers: { floor: { offset: 0, vertices: 6 }, deck: { offset: 72, vertices: 6 } } },
-    { x: 1, z: 0, file: '', bytes: 0, layers: { floor: { offset: 0, vertices: 6 } } },
-  ];
-  const buffers = [new Float32Array([...quad(0, 8, 0), ...quad(2, 6, 6)]).buffer, new Float32Array(quad(0, 8, 0)).buffer];
-  return new SurfaceSampler(tiles, buffers, 8);
-}
-
-describe('surface sampler', () => {
-  const s = fixture();
-  it('keeps stacked levels apart', () => {
-    expect(s.heightAt(4, 4, 0)).toBe(0);
-    expect(s.heightAt(4, 4, 6)).toBe(6);
-    expect(s.heightAt(4, 4, 5.5)).toBe(6);
-  });
-  it('has no gap on a tile edge and none outside the map', () => {
-    expect(s.heightAt(8, 4, 0)).toBe(0);
-    expect(s.heightAt(16.5, 4, 0)).toBeNull();
-  });
-});
+import { GameSim, IDLE, RoadIndex, RouteDriver, type RoadEdge, type RoutePoint } from '../src';
+import { loadMap, mapBuilt } from './support/map';
 
 it('road index picks the road on the same level', () => {
   const road = (name: string, points: RoutePoint[]): RoadEdge =>
@@ -39,53 +12,43 @@ it('road index picks the road on the same level', () => {
 });
 
 // The compiled map is generated, so these run only after `pnpm map:build`.
-const dir = new URL('../../../apps/web/public/maps/hyd-bridge/', import.meta.url);
-describe.skipIf(!existsSync(new URL('manifest.json', dir)))('compiled bridge map', () => {
-  const json = <T>(name: string) => JSON.parse(readFileSync(new URL(name, dir), 'utf8')) as T;
-  const load = () => {
-    const manifest = json<MapManifest>('manifest.json');
-    const buffers = manifest.tiles.map((t) => new Uint8Array(readFileSync(new URL(t.file, dir))).buffer);
-    return {
-      manifest,
-      surface: new SurfaceSampler(manifest.tiles, buffers, manifest.tileSize),
-      roads: new RoadIndex(json<RoadGraph>('graph.json').edges),
-    };
-  };
-  const map = load();
-
-  it.each(Object.keys(map.manifest.routes))('drives %s without falling, jumping a seam or leaving the road', (name) => {
-    const driver = new RouteDriver(map.manifest.routes[name]!, name === 'loop');
-    const length = map.manifest.routes[name]!.length * 3;
-    let s = driver.spawn();
-    let worstStep = 0;
+describe.skipIf(!mapBuilt)('compiled bridge map', () => {
+  it.each(['leaveToMadhapur', 'joinFromMindspace'])('drives the %s slip ramp', async (name) => {
+    const { manifest, provider, roads } = loadMap();
+    const sim = await GameSim.create(provider, roads);
+    const driver = new RouteDriver(manifest.routes[name]!, false);
+    const spawn = driver.spawn();
+    const v = sim.addVehicle('v', 'car', spawn);
+    sim.seat(sim.addPlayer('p', spawn), v, 'driver');
+    const names = new Set<string | null | undefined>();
     let top = 0;
-    let offRoad = 0;
-    const names = new Set<string | null>();
     let steps = 0;
-    while (!driver.done && driver.travelled < length && steps < 60 * 1200) {
-      const next = stepVehicle(s, driver.drive(s), true, FIXED_DT);
-      const y = map.surface.heightAt(next.x, next.z, s.y);
-      expect(y, `no ground at ${next.x.toFixed(1)}, ${next.z.toFixed(1)}`).not.toBeNull();
-      worstStep = Math.max(worstStep, Math.abs(y! - s.y));
-      top = Math.max(top, y!);
-      s = { ...next, y: y! };
-      if (steps++ % 15 === 0) {
-        const hit = map.roads.nearest(s.x, s.y, s.z);
-        if (!hit?.onRoad) offRoad++;
-        names.add(hit?.edge.name ?? null);
-      }
+    while (!driver.done && steps++ < 60 * 200) {
+      const t = v.body.translation();
+      sim.step(new Map([['p', IDLE]]), { vehicle: v, input: driver.drive({ x: t.x, z: t.z, heading: v.heading, speed: v.speed }) });
+      const hit = roads.nearest(t.x, v.baseY, t.z);
+      expect(hit?.onRoad).toBe(true);
+      names.add(hit?.edge.name);
+      top = Math.max(top, v.baseY);
     }
-    expect(driver.done || driver.travelled >= length).toBe(true);
-    expect(worstStep).toBeLessThan(0.06);
-    expect(driver.worstError).toBeLessThan(3);
-    expect(offRoad).toBe(0);
+    expect(driver.done).toBe(true);
+    expect(driver.worstError).toBeLessThan(2.5);
     expect(top).toBeGreaterThan(6);
     expect(names).toContain('Durgam Cheruvu Bridge');
+    expect(names.size).toBeGreaterThan(1);
   });
 
-  it('separates the bridge from the road below and the lake', () => {
-    expect(map.surface.heightAt(-189, 69, 0)).toBe(0);
-    expect(map.surface.heightAt(-189, 69, 7)).toBeGreaterThan(6);
-    expect(map.surface.heightAt(0, 250, 0)).toBeNull();
+  it('pulls a car out of the lake, back to the road', async () => {
+    const { manifest, provider, roads } = loadMap();
+    const sim = await GameSim.create(provider, roads);
+    const spawn = manifest.spawn;
+    const v = sim.addVehicle('v', 'car', spawn);
+    const p = sim.addPlayer('p', spawn);
+    sim.seat(p, v, 'driver');
+    v.body.setTranslation({ x: 0, y: 1, z: 250 }, true);
+    p.body.setTranslation({ x: 0, y: 1, z: 250 }, true);
+    sim.syncTiles(true);
+    for (let i = 0; i < 180; i++) sim.step(new Map());
+    expect(roads.nearest(v.body.translation().x, v.baseY, v.body.translation().z)?.onRoad).toBe(true);
   });
 });

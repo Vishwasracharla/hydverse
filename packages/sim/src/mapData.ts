@@ -27,6 +27,8 @@ export interface RoadEdge {
 }
 export interface RoadGraph {
   edges: RoadEdge[];
+  /** Lake outlines as x, z pairs */
+  water: [number, number][][];
   cuts: { way: number; x: number; z: number }[];
 }
 

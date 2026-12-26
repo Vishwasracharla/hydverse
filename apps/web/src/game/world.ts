@@ -1,28 +1,27 @@
-import type { DriveInput, VehicleState } from '@hydverse/sim';
+import type { RoadGraph, RoadIndex, RoutePoint, TileProvider } from '@hydverse/sim';
 import type * as THREE from 'three';
 import type { GraphicsSettings } from './settings';
-
-export type GroundedState = VehicleState & { y: number };
-
-export interface Place {
-  road: string;
-  /** Set near the edge of the built area. */
-  roadEnds: boolean;
-}
 
 /** Everything the game loop needs from a scene. */
 export interface World {
   readonly id: 'SYNTHETIC-M0' | 'hyd-bridge';
   readonly mapHash: string | null;
   readonly root: THREE.Object3D;
-  /** Restarts the scripted drive and returns its first state. */
-  spawn(): GroundedState;
-  autopilot(state: GroundedState): DriveInput;
-  /** Ground height at a point reachable from height y, or null where the car cannot go. */
-  heightAt(x: number, z: number, y: number): number | null;
-  onRoad(state: GroundedState): boolean;
-  place(state: GroundedState): Place | null;
+  /** Collision tiles for the simulation */
+  readonly provider: TileProvider;
+  readonly roads: RoadIndex;
+  /** Closed route for spawning and the scripted drive */
+  readonly route: readonly RoutePoint[];
+  readonly startIndex: number;
+  readonly graph: Pick<RoadGraph, 'edges' | 'water' | 'cuts'>;
+  readonly meetingPoint: { x: number; z: number; name: string } | null;
+  /** Set while map files cannot be fetched. */
+  readonly problem: string | null;
+  readonly loadedTiles: number;
+  /** Resolves when the ground around a point is ready to stand on. */
+  preload(x: number, z: number): Promise<void>;
+  /** Streams and shows tiles around a moving point. Returns how many are drawn. */
+  update(x: number, z: number, vx: number, vz: number, distance: number): number;
   setMaterials(kind: GraphicsSettings['materials']): void;
-  updateVisible(x: number, z: number, distance: number): number;
   dispose(): void;
 }

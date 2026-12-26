@@ -3,7 +3,7 @@ import type { RoadEdge } from './mapData';
 const CELL = 32;
 const REACH = 12;
 
-export interface RoadHit { edge: RoadEdge; distance: number; onRoad: boolean }
+export interface RoadHit { edge: RoadEdge; distance: number; onRoad: boolean; /** Mapped direction of travel */ heading: number }
 
 /** Finds the road under or beside a point, on the same level. */
 export class RoadIndex {
@@ -42,7 +42,7 @@ export class RoadIndex {
       const outside = distance - edge.width / 2;
       if (outside < bestOutside) {
         bestOutside = outside;
-        best = { edge, distance, onRoad: outside < 0.8 };
+        best = { edge, distance, onRoad: outside < 0.8, heading: Math.atan2(dx, -dz) };
       }
     }
     return best;

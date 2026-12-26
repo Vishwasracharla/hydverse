@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BenchmarkResult } from '../game/benchmark';
+import { BridgeWorld, loadBridge } from '../game/bridgeWorld';
 import { detectCapabilities } from '../game/capabilities';
 import { Game, type HudSnapshot } from '../game/game';
-import type { World } from '../game/world';
-import { BridgeWorld, loadBridge } from '../game/bridgeWorld';
+import { keyLabel, loadBindings, saveBindings, type Bindings } from '../game/input';
+import { parseUrl, type GraphicsSettings } from '../game/settings';
 import { SyntheticScene } from '../game/syntheticScene';
-import { LOW_PRESET, parseUrl, type GraphicsSettings } from '../game/settings';
+import type { World } from '../game/world';
+import { MapCanvas } from './MapCanvas';
+import { Settings, Stat } from './Settings';
 
 const capabilities = detectCapabilities();
 const url = parseUrl(window.location.search);
@@ -19,9 +22,11 @@ async function loadWorld(): Promise<World> {
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
+  const [world, setWorld] = useState<World | null>(null);
   const [settings, setSettings] = useState(url.settings);
-  const [scene, setScene] = useState<World['id'] | null>(null);
+  const [bindings, setBindings] = useState(loadBindings);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
+  const [panel, setPanel] = useState<'settings' | 'map' | null>(null);
   const [benchRunning, setBenchRunning] = useState(false);
   const [result, setResult] = useState<BenchmarkResult | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -29,6 +34,7 @@ export function App() {
   const startBenchmark = () => {
     if (!game.current) return;
     setResult(null);
+    setPanel(null);
     setBenchRunning(true);
     game.current.startBenchmark(url.plan);
   };
@@ -38,17 +44,21 @@ export function App() {
     if (!capabilities.webgl2 || !view) return;
     let cancelled = false;
     const start = async () => {
-      const world = await loadWorld();
-      if (cancelled) return world.dispose();
-      setScene(world.id);
-      game.current = new Game(view, world, capabilities, url.settings, {
+      const loaded = await loadWorld();
+      const created = await Game.create(view, loaded, capabilities, url.settings, url.vehicle, {
         onHud: setHud,
         onBenchmark: (r) => {
           setBenchRunning(false);
           setResult(r);
         },
         onContextLost: () => setFailure('The browser lost its connection to the graphics card. Reload the page to continue.'),
+        onMenu: () => setPanel((p) => (p === 'map' ? null : 'settings')),
+        onMap: () => setPanel((p) => (p === 'map' ? null : 'map')),
       });
+      if (cancelled) return created.dispose();
+      game.current = created;
+      setWorld(loaded);
+      if (url.debug) Object.assign(window, { hydverse: created.debug });
       if (url.autoBench) startBenchmark();
     };
     start().catch((error: unknown) => {
@@ -61,10 +71,18 @@ export function App() {
     };
   }, []);
 
-  const change = (patch: Partial<GraphicsSettings>) => {
-    const next = { ...settings, ...patch };
+  const menuOpen = panel === 'settings' || result !== null;
+  useEffect(() => game.current?.input.pause(menuOpen), [menuOpen]);
+  const mapView = useCallback(() => game.current?.mapView() ?? null, []);
+
+  const changeSettings = (next: GraphicsSettings) => {
     setSettings(next);
     game.current?.applySettings(next);
+  };
+  const changeBindings = (next: Bindings) => {
+    setBindings(next);
+    saveBindings(next);
+    game.current?.setBindings(next);
   };
 
   if (!capabilities.webgl2) {
@@ -77,99 +95,80 @@ export function App() {
     );
   }
 
+  const synthetic = world?.id === 'SYNTHETIC-M0';
+  const move = [bindings.forward, bindings.left, bindings.back, bindings.right].map(keyLabel).join(' ');
   return (
     <>
-      <canvas ref={canvas} aria-label="Driving view" />
-      {scene === null && !failure && <p className="synthetic" role="status">Loading map…</p>}
-      {scene === 'SYNTHETIC-M0' && (
-        <p className="synthetic">
-          Synthetic test scene. This is not Hyderabad.{url.scene === 'bridge' && ' Run pnpm map:build to build the real map.'}
+      <canvas ref={canvas} className="view" aria-label="Game view" />
+      <div className="top-left">
+        {!world && !failure && <p className="chip" role="status">Loading map…</p>}
+        {synthetic && (
+          <p className="chip synthetic">
+            Synthetic test scene. This is not Hyderabad.{url.scene === 'bridge' && ' Run pnpm map:build to build the real map.'}
+          </p>
+        )}
+        {hud && world && (
+          <p className="chip place">
+            <strong data-testid="road">{hud.road}</strong>
+            {hud.roadEnds && <span>Map ends ahead</span>}
+          </p>
+        )}
+        {(failure ?? hud?.problem) && <p className="chip alert" role="alert">{failure ?? hud?.problem}</p>}
+        {capabilities.software && (
+          <p className="chip alert" role="alert">
+            Your browser is drawing without the graphics card, so the game will be slow. Turn on hardware acceleration and restart the browser.
+          </p>
+        )}
+      </div>
+
+      <div className="top-right">
+        <span className="chip fps">{hud?.fps.toFixed(0) ?? '–'} FPS</span>
+        {benchRunning ? (
+          <button type="button" className="primary" onClick={() => { game.current?.cancelBenchmark(); setBenchRunning(false); }}>Cancel benchmark</button>
+        ) : (
+          <button type="button" disabled={!world} onClick={() => setPanel('settings')}>Settings (Esc)</button>
+        )}
+      </div>
+
+      {hud?.bench && (
+        <p className="chip progress" role="status">
+          {hud.bench.phase === 'warm-up' ? 'Warming up' : 'Measuring'}: {Math.ceil(hud.bench.secondsLeft)} s left. Keep this tab visible.
         </p>
       )}
-      {hud?.place && (
-        <p className="place">
-          <strong data-testid="road">{hud.place.road}</strong>
-          {hud.place.roadEnds && <span>Map ends ahead</span>}
+      {hud?.loading && <p className="chip progress" role="status">Loading road…</p>}
+      {(hud?.notice ?? hud?.prompt) && <p className="chip prompt" role="status">{hud?.notice ?? hud?.prompt}</p>}
+
+      <div className="bottom-left">
+        {world && panel !== 'map' && <MapCanvas world={world} view={mapView} full={false} />}
+        <p className="chip speed"><strong data-testid="speed">{(hud?.speedKmh ?? 0).toFixed(0)}</strong> km/h</p>
+        <p className="chip keys">
+          {move} move · {keyLabel(bindings.space)} {hud?.mode === 'foot' ? 'jump' : 'handbrake'} · {keyLabel(bindings.recover)} return to road · {keyLabel(bindings.map)} map
         </p>
-      )}
-      {scene === 'hyd-bridge' && (
+      </div>
+      {world?.id === 'hyd-bridge' && (
         <p className="credit">
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
           {' · Heights and building facades are estimated'}
         </p>
       )}
-      {failure && <p className="alert" role="alert">{failure}</p>}
-      {capabilities.software && (
-        <p className="alert" role="alert">
-          Your browser is drawing without the graphics card, so the game will be slow. Turn on hardware acceleration and restart the browser.
-        </p>
-      )}
 
-      <aside className="panel" aria-label="Performance and graphics">
-        <dl>
-          <Stat label="FPS" value={hud?.fps.toFixed(0)} />
-          <Stat label="p95 frame" value={hud && `${hud.p95Ms.toFixed(1)} ms`} />
-          <Stat label="Draw calls" value={hud?.drawCalls} />
-          <Stat label="Triangles" value={hud?.triangles.toLocaleString('en')} />
-          <Stat label="Active chunks" value={hud?.activeChunks} />
-          <Stat label="Resolution" value={hud && `${hud.internal.width}×${hud.internal.height}`} />
-        </dl>
-        <fieldset disabled={benchRunning}>
-          <legend>Graphics</legend>
-          <label>
-            Max resolution
-            <select value={settings.resolution} onChange={(e) => change({ resolution: e.target.value as GraphicsSettings['resolution'] })}>
-              <option value="1280x720">1280×720</option>
-              <option value="960x540">960×540</option>
-            </select>
-          </label>
-          <label>
-            Render scale {Math.round(settings.renderScale * 100)}%
-            <input type="range" min="0.5" max="1" step="0.05" value={settings.renderScale}
-              onChange={(e) => change({ renderScale: Number(e.target.value) })} />
-          </label>
-          <label>
-            Draw distance
-            <select value={settings.drawDistance} onChange={(e) => change({ drawDistance: Number(e.target.value) as 300 | 600 })}>
-              <option value="600">600 m</option>
-              <option value="300">300 m</option>
-            </select>
-          </label>
-          <label>
-            Materials
-            <select value={settings.materials} onChange={(e) => change({ materials: e.target.value as GraphicsSettings['materials'] })}>
-              <option value="lit">Lit</option>
-              <option value="flat">Flat</option>
-            </select>
-          </label>
-          <button type="button" onClick={() => change(LOW_PRESET)}>Use low preset</button>
-        </fieldset>
-        {benchRunning ? (
-          <button type="button" className="primary" onClick={() => { game.current?.cancelBenchmark(); setBenchRunning(false); }}>
-            Cancel benchmark
-          </button>
-        ) : (
-          <button type="button" className="primary" onClick={startBenchmark} disabled={scene === null}>
-            Run benchmark ({url.plan.warmupSeconds + url.plan.durationSeconds} s)
-          </button>
-        )}
-        <p className="detail">{capabilities.renderer}</p>
-      </aside>
-
-      {hud?.bench && (
-        <p className="progress" role="status">
-          {hud.bench.phase === 'warm-up' ? 'Warming up' : 'Measuring'}: {Math.ceil(hud.bench.secondsLeft)} s left. Keep this tab visible.
-        </p>
+      {world && panel === 'map' && (
+        <div className="map-panel">
+          <MapCanvas world={world} view={mapView} full />
+          <p>M meeting point · C car · B motorbike · orange squares: the map ends here · {keyLabel(bindings.map)} closes the map</p>
+        </div>
       )}
-      <div className="speed"><strong data-testid="speed">{(hud?.speedKmh ?? 0).toFixed(0)}</strong> km/h</div>
-      <p className="keys">W/S drive and brake · A/D steer · Space handbrake · R reset</p>
+      {panel === 'settings' && (
+        <Settings
+          hud={hud} capabilities={capabilities} settings={settings} bindings={bindings}
+          benchSeconds={url.plan.warmupSeconds + url.plan.durationSeconds}
+          onSettings={changeSettings} onBindings={changeBindings} onBenchmark={startBenchmark}
+          onReset={() => game.current?.reset()} onClose={() => setPanel((p) => (p === 'settings' ? null : p))}
+        />
+      )}
       {result && <Results result={result} onClose={() => setResult(null)} />}
     </>
   );
-}
-
-function Stat({ label, value }: { label: string; value: string | number | null | undefined }) {
-  return <div><dt>{label}</dt><dd>{value ?? '–'}</dd></div>;
 }
 
 const VERDICT = {
