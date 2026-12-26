@@ -1,6 +1,77 @@
 # HYDverse
 
-Unzip and open this folder in Claude Code. This is an implementation plan, with no installed software or game assets. Keep these four files together.
+A browser multiplayer driving game set in Hyderabad. The current build lets you and up to seven friends drive cars and motorbikes, or walk, around the Durgam Cheruvu Cable Bridge corridor, compiled from OpenStreetMap. Road layout is real. Heights, road widths and building facades are estimates. See PLAN.md for the roadmap and STATUS.md for measured results.
+
+## Run it
+
+Needs Node 22.12 or newer and [uv](https://docs.astral.sh/uv/) for the map compiler.
+
+```sh
+corepack enable pnpm     # once, makes pnpm available
+pnpm setup:local         # once, installs packages and the test browser
+pnpm map:build           # once, downloads the pinned map extract and compiles it
+pnpm dev                 # open http://localhost:5173, for one player or several windows here
+```
+
+| Key | On foot | In a vehicle |
+|---|---|---|
+| W A S D or arrows | Walk | Drive and steer |
+| Space | Jump | Handbrake |
+| Left Shift | Sprint | |
+| E | Drive the nearest vehicle | Get out when stopped |
+| F | Ride as passenger | |
+| R | Return to safe ground | Return to the last road position |
+| M | Map | Map |
+| V | Hold to talk, in a room | Same |
+| Esc | Settings, key changes and graphics | Same |
+
+Click the game to look around with the mouse. Without a built map the game opens a labelled synthetic test scene, also available at `/?scene=synthetic`. Add `?start=330` to begin part-way round the loop, in metres, or `?vehicle=bike` to begin on the motorbike.
+
+## Play with friends
+
+```sh
+pnpm play:lan            # builds the game and lets devices on your Wi-Fi in
+```
+
+1. Open the printed network address yourself, such as `https://192.168.1.20:2567`. The browser warns that the address is not private, because your own computer made the certificate. Choose the option to continue. Then choose **Play with friends**, then **Create a private room**.
+2. Send the invite link. Your friend must be on the same network and will see the same warning. Your firewall may need to allow port 2567 over TCP and port 2568 over UDP and TCP.
+3. You arrive beside the same car. E drives, F rides as passenger.
+
+A room holds 8 people and is not listed anywhere, so only people with the code can join. Invites work for 6 hours. If someone loses their connection, their seat is kept for 20 seconds, and reloading the page also returns them to it. An empty room closes.
+
+`pnpm play` is the same but accepts only this computer. Neither is meant for the internet: there is no hosting yet. `PORT`, `VOICE_PORT`, `MAX_ROOMS` and `INVITE_MINUTES` can be set as environment variables. `/health` reports open rooms and server step time.
+
+The server decides every position, seat and recovery. Browsers send only key presses and camera direction. If the page and server were built from different code or maps, joining is refused with a message to refresh.
+
+### Voice
+
+Choose **Turn on microphone**, then hold V to talk. **Room** has an always-on mode, and mute, block and report for each person.
+
+- Voices are full at 3 m, fade with distance, and are cut at 25 m. The server stops sending the audio, so turning up the volume does not help.
+- Blocking works both ways and at once. It lasts while you are both in the room. Someone who leaves and joins again is a new person to the server.
+- Nothing is recorded. Reports hold the time, room code, two names and a reason, in `apps/server/reports` on the computer running the game.
+- Microphones need a secure page, so `pnpm play:lan` uses HTTPS and needs `openssl`. Without it, or without the voice program, driving still works.
+
+## Check it
+
+```sh
+pnpm typecheck
+pnpm test                # includes real-time server tests, about 15 s
+pnpm map:test
+pnpm test:laps           # five simulated laps in each vehicle
+pnpm test:e2e            # behaviour only, not performance
+pnpm test:voice          # real browsers and a test tone through the voice server, about 45 s
+pnpm build
+pnpm bench               # 105 s in installed Chrome, saves to artifacts/bench
+```
+
+Keep the Chrome window visible during `pnpm bench`. Change one setting at a time with `--resolution=960x540`, `--distance=300`, `--materials=flat` or `--scale=0.8`. The in-game **Run benchmark** button does the same drive in any browser and exports the result as JSON.
+
+## Map
+
+`maps/hyd-bridge/source.json` pins the extract, boundary and checksum. `corrections.json` holds every hand-authored height, keyed by OpenStreetMap way ID. `pnpm map:build --overlay` also draws top-down pictures in artifacts/map. The build fails if a route, clearance, grade or seam check fails.
+
+Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright). Review its share-alike terms before publishing the compiled map.
 
 ## First prompt
 

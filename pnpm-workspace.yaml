@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+saveExact: true
+allowBuilds:
+  esbuild: false
+  msgpackr-extract: false
+  # Downloads the voice server program. Driving works without it.
+  mediasoup: true

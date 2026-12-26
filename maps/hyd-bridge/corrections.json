@@ -1,0 +1,45 @@
+{
+  "note": "Hand-authored corrections keyed by OpenStreetMap way ID. Every height here is an estimate in metres above flat ground.",
+  "waterY": -6,
+  "chains": [
+    {
+      "id": "cable-bridge-east", "ways": [1201412882, 852586032, 852586034],
+      "median": "cable-bridge-west",
+      "narrow": { "from": 862, "leftHalf": 3.8, "why": "The third lane leaves on the Madhapur ramp. Carriageways are only 5 to 8 m apart beyond it." },
+      "profile": [[0, 0], [158, 6.5], [240, 7.6], [365, 9], [560, 8], [860, 7], [2470, 6.5], [2606, 0]]
+    },
+    { "id": "cable-bridge-west", "ways": [852586029, 852586035, 852586033], "median": "cable-bridge-east", "sameHeightAs": "cable-bridge-east",
+      "narrow": { "to": 1722, "leftHalf": 3.8, "why": "The third lane joins from the Mindspace ramp." } },
+    { "id": "ramp-to-madhapur", "ways": [892933545], "leaves": "cable-bridge-east" },
+    { "id": "ramp-from-mindspace", "ways": [892933544], "joins": "cable-bridge-west" },
+    {
+      "id": "road-52-east", "ways": [1270832077, 1085336824, 1270832080],
+      "median": "road-52-west",
+      "profile": [[0, 0], [40, 0], [230, 6.5], [320, 6.5], [478, 0]]
+    },
+    { "id": "road-52-west", "ways": [1270832079, 1085336819, 1270832078], "median": "road-52-east", "sameHeightAs": "road-52-east" },
+    {
+      "id": "mindspace-flyover-west", "ways": [852979205, 687564590],
+      "median": "mindspace-flyover-east",
+      "profile": [[0, 0], [20, 0], [260, 6.6], [400, 7.2], [944, 7]]
+    },
+    { "id": "mindspace-flyover-east", "ways": [687564589, 852979204], "median": "mindspace-flyover-west", "sameHeightAs": "mindspace-flyover-west" }
+  ],
+  "cableBridge": {
+    "chain": "cable-bridge-east",
+    "centreChainage": 365,
+    "mainSpan": 233.85,
+    "pylonHeightAboveWater": 57,
+    "cablesPerSide": 14,
+    "sources": {
+      "mainSpan": "https://www.constructionworld.in/gold/transport-infrastructure/highways-and-roads-infrastructure/span-of-success/24878",
+      "pylonHeight": "Press reports give 57 m, Wikipedia lists 50 m. Unresolved."
+    }
+  },
+  "meetingPoint": { "x": -108, "z": 20, "name": "Lakeside meeting point" },
+  "routes": {
+    "loop": [852638378, 852586032, 852586036, 1189633189, 852586035, 1201412881, 852638378],
+    "leaveToMadhapur": [852638378, 852586032, 892933545, 1386567958],
+    "joinFromMindspace": [1150094627, 892933544, 852586035, 1201412881]
+  }
+}
