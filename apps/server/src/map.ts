@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import {
-  MAP_FORMAT, Relief, RoadIndex, SOLID_LAYERS, readLayer, type MapManifest, type RoadGraph, type RoutePoint, type TileProvider,
+  MAP_FORMAT, Relief, RoadIndex, SOLID_LAYERS, StreetObjects, readLayer, type MapManifest, type RoadGraph, type RoutePoint, type TileProvider,
 } from '@hydverse/sim';
 
 export interface ServerMap {
@@ -22,6 +22,8 @@ export function loadServerMap(dir = MAP_DIR): ServerMap {
   const s = manifest.tileSize;
   const t = manifest.terrain;
   const relief = t && new Relief(t, new Uint8Array(readFileSync(new URL(t.file, dir))).buffer);
+  const o = manifest.solids;
+  const objects = o && new StreetObjects(manifest, new Uint8Array(readFileSync(new URL(o.file, dir))).buffer);
   const tiles = new Map(manifest.tiles.map((t) => {
     const buffer = new Uint8Array(readFileSync(new URL(t.file, dir))).buffer;
     const solids = Object.fromEntries(SOLID_LAYERS.filter((l) => t.layers[l]).map((l) => [l, readLayer(buffer, t.layers[l]!).positions]));
@@ -38,6 +40,7 @@ export function loadServerMap(dir = MAP_DIR): ServerMap {
       bounds: { minX: Math.min(...xs) * s, maxX: (Math.max(...xs) + 1) * s, minZ: Math.min(...zs) * s, maxZ: (Math.max(...zs) + 1) * s },
       has: (tx, tz) => tiles.has(`${tx},${tz}`),
       solids: (tx, tz) => tiles.get(`${tx},${tz}`) ?? null,
+      ...(objects ? { objects: (tx: number, tz: number) => objects.at(tx, tz) } : {}),
       ...(relief ? { ground: (x: number, z: number) => relief.height(x, z) } : {}),
     },
   };

@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { FIXED_DT } from './fixedStep';
 import { IDLE, type DriveInput, type PlayerInput } from './input';
 import type { RoadIndex } from './roadIndex';
+import { objectMesh, type StreetObject } from './streetObjects';
 import { Vehicle, WORLD_GROUPS, headingQuat, restHeight, type SeatName, type VehicleKind } from './vehicle';
 
 /** Compiled layers that vehicles and people collide with. */
@@ -16,6 +17,8 @@ export interface TileProvider {
   /** Whether the map holds a tile. Missing means every tile inside the bounds. */
   has?(tx: number, tz: number): boolean;
   solids(tx: number, tz: number): Partial<Record<SolidLayer, Float32Array>> | null;
+  /** Trees, posts, rocks and parked vehicles standing in a tile */
+  objects?(tx: number, tz: number): readonly StreetObject[];
   /** Height of the natural ground. Missing means level ground at zero. */
   ground?(x: number, z: number): number;
 }
@@ -38,6 +41,9 @@ const GRAVITY = 14;
 
 /** People pass through each other and are never hit by vehicles. */
 const PEOPLE_GROUPS = 0x00020000;
+/** Street objects stop everything except the camera, which would jump at every lamp post. */
+const OBJECT_GROUPS = 0xfffffffb;
+const CAMERA_GROUPS = 0x0004ffff;
 
 export type PlayerState = [x: number, y: number, z: number, heading: number, fall: number, grounded: 0 | 1, speed: number];
 
@@ -179,7 +185,7 @@ export class GameSim {
         if (budget <= 0) break;
         const solids = this.provider.solids(tx, tz);
         if (!solids) continue;
-        this.tiles.set(`${tx},${tz}`, [...this.buildTile(solids, tx * s, tz * s), ...this.edges(tx, tz)]);
+        this.tiles.set(`${tx},${tz}`, [...this.buildTile(solids, tx * s, tz * s), ...this.buildObjects(tx, tz), ...this.edges(tx, tz)]);
         budget--;
       }
     }
@@ -212,6 +218,14 @@ export class GameSim {
       const desc = RAPIER.ColliderDesc.trimesh(vertices, indices, ground ? RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES : undefined);
       return [this.world.createCollider(desc.setTranslation(x, 0, z).setFriction(ground ? 0.8 : 0.1))];
     });
+  }
+
+  /** One surface for all the street objects of a tile. Thousands of separate shapes would make every step slower. */
+  private buildObjects(tx: number, tz: number): RAPIER.Collider[] {
+    const objects = this.provider.objects?.(tx, tz);
+    if (!objects?.length) return [];
+    const { vertices, indices } = objectMesh(objects);
+    return [this.world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.ORIENTED).setFriction(0.3).setCollisionGroups(OBJECT_GROUPS))];
   }
 
   // ---- stepping ----
@@ -438,7 +452,7 @@ export class GameSim {
 
   /** Free distance along a ray, for keeping the camera out of walls. */
   clearDistance(from: RAPIER.Vector, direction: RAPIER.Vector, max: number, ignore?: Vehicle): number {
-    const hit = this.world.castRay(new RAPIER.Ray(from, direction), max, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, undefined, ignore?.body);
+    const hit = this.world.castRay(new RAPIER.Ray(from, direction), max, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, CAMERA_GROUPS, undefined, ignore?.body);
     return hit ? hit.timeOfImpact : max;
   }
 

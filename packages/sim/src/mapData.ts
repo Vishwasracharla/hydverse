@@ -1,4 +1,5 @@
 import type { ReliefEntry } from './relief';
+import type { ObjectsEntry } from './streetObjects';
 
 /** Compiled map format, shared by the client and the server. */
 export const MAP_FORMAT = 2;
@@ -16,6 +17,8 @@ export interface MapManifest {
   waterY: number;
   /** Null when the ground is flat */
   terrain: ReliefEntry | null;
+  /** Solid street objects. Missing in maps built before they were added. */
+  solids?: ObjectsEntry;
   triangles: number;
   source: { attribution: string; licenseUrl: string; snapshot: string };
   knownGaps: string[];
