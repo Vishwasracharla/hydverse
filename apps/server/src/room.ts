@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Room, ServerError, type Client } from '@colyseus/core';
 import {
-  ARRIVE_METRES, CLOSED, InputQueue, MAX_PLAYERS, PROTOCOL_VERSION, RECONNECT_SECONDS, REFUSED, SNAPSHOT_EVERY, TICK_RATE, cleanName, makeCode, parseInput,
+  ARRIVE_METRES, CLOSED, InputQueue, MAX_PLAYERS, PROTOCOL_VERSION, RECONNECT_SECONDS, REFUSED, SNAPSHOT_EVERY, TICK_RATE, cleanLook, cleanName, makeCode, parseInput,
   roundPlayer, roundVehicle, type JoinRequest, type PlayerRow, type Ride, type RosterEntry, type Snapshot, type VehicleRow, type Welcome,
 } from '@hydverse/protocol';
 import { FixedStepper, GameSim, IDLE, ROOM_VEHICLES, arrival, parkedVehicle, type PlayerInput } from '@hydverse/sim';
@@ -152,7 +152,7 @@ export class BridgeRoom extends Room {
     playersOnline++;
     this.sim.addPlayer(id, arrival(BridgeRoom.config.map.route, this.joined++));
     this.members.set(id, {
-      id, name: cleanName(options.name), host: this.members.size === 0, away: false,
+      id, name: cleanName(options.name), look: cleanLook(options.look), host: this.members.size === 0, away: false,
       client, queue: new InputQueue(), ready: false, full: true, badMessages: 0, notice: null,
     });
     this.shareRoster();
@@ -252,7 +252,7 @@ export class BridgeRoom extends Room {
   }
 
   private roster(): RosterEntry[] {
-    return [...this.members.values()].map(({ id, name, host, away }) => ({ id, name, host, away }));
+    return [...this.members.values()].map(({ id, name, look, host, away }) => ({ id, name, look, host, away }));
   }
   private shareRoster(): void {
     for (const m of this.members.values()) if (m.ready) m.client.send('roster', this.roster());

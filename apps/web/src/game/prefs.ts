@@ -1,3 +1,4 @@
+import { cleanLook } from '@hydverse/protocol';
 import { parseUrl, type GraphicsSettings } from './settings';
 
 /** Choices about sound and the display, kept in this browser. */
@@ -11,8 +12,10 @@ export interface Prefs {
   mapTurns: boolean;
   /** Shows the main keys for a few seconds at the start */
   hints: boolean;
+  /** Which of LOOKS the player wears */
+  look: number;
 }
-export const DEFAULT_PREFS: Prefs = { engine: 0.8, surroundings: 0.8, voice: 1, showFps: false, mapTurns: false, hints: true };
+export const DEFAULT_PREFS: Prefs = { engine: 0.8, surroundings: 0.8, voice: 1, showFps: false, mapTurns: false, hints: true, look: 0 };
 
 const PREFS = 'hydverse.prefs';
 const GRAPHICS = 'hydverse.graphics';
@@ -29,6 +32,7 @@ export function parsePrefs(text: string | null): Prefs {
       const v = saved?.[key];
       if (typeof v === 'boolean') out[key] = v;
     }
+    out.look = cleanLook(saved?.look);
   } catch { /* damaged data: use the defaults */ }
   return out;
 }

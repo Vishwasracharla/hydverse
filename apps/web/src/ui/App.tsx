@@ -131,6 +131,7 @@ export function App() {
       created.setBindings(loadBindings());
       created.applySettings(settings);
       created.setVolumes(prefs);
+      created.setLook(prefs.look);
       created.input.pause(pausedRef.current);
       setWorld(loaded);
       if (prefs.hints && !url.autoBench) setHints('first');
@@ -214,6 +215,7 @@ export function App() {
   }, []);
   useEffect(() => {
     game.current?.setVolumes(prefs);
+    game.current?.setLook(prefs.look);
     online?.voice?.setVolume(prefs.voice);
   }, [prefs, online]);
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, rebind, type Action, type Bindings } from '../game/input';
+import { LOOKS } from '@hydverse/protocol';
 import type { Prefs } from '../game/prefs';
 import { PRESETS, TIMES, WEATHERS, type GraphicsSettings } from '../game/settings';
 
@@ -181,6 +182,12 @@ export function Settings(p: Props) {
           <p className="actions"><button type="button" onClick={() => { setMessage(''); p.onBindings({ ...DEFAULT_BINDINGS }); }}>Reset keys</button></p>
         </Section>
         <Section name="Gameplay">
+          <label>
+            Your character{p.online && ' (friends see a change when you next join)'}
+            <select value={prefs.look} onChange={(e) => prefer({ look: Number(e.target.value) })}>
+              {LOOKS.map((name, i) => <option key={name} value={i}>{name}</option>)}
+            </select>
+          </label>
           <label>
             Turn the small map with the vehicle
             <input type="checkbox" checked={prefs.mapTurns} onChange={(e) => prefer({ mapTurns: e.target.checked })} />

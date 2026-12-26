@@ -15,8 +15,13 @@ export const REFUSED = { version: 4501, invite: 4502, busy: 4503 } as const;
 /** Close codes that end a visit for good */
 export const CLOSED = { rubbish: 4400, removed: 4401, restart: 4001 } as const;
 
+/** The people a player can look like, in the order of the character file */
+export const LOOKS = ['Shirt and cap', 'Hoodie', 'Office wear', 'Blue shirt', 'Kurta', 'Cardigan', 'Headscarf', 'Abaya'] as const;
+export const cleanLook = (look: unknown): number => (Number.isInteger(look) && (look as number) >= 0 && (look as number) < LOOKS.length ? (look as number) : 0);
+
 export interface JoinRequest {
   name: string;
+  look?: number;
   protocol: number;
   /** Hash of the shared simulation and protocol source. Prediction needs both sides to match. */
   sim: string;
@@ -72,6 +77,8 @@ export function parseCode(text: string): string | null {
 export interface RosterEntry {
   id: string;
   name: string;
+  /** Which of LOOKS they chose */
+  look: number;
   host: boolean;
   /** Lost connection and may still return */
   away: boolean;

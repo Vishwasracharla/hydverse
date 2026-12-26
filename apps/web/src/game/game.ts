@@ -162,6 +162,7 @@ export class Game {
   private photo: PhotoCamera | null = null;
   /** Blend shown last, held while a photo stops the solo game */
   private alpha = 1;
+  private look = 0;
   private cost: FrameCost = { drawCalls: 0, triangles: 0, activeChunks: 0 };
   private mainMs = 0;
   private sizes = 0;
@@ -644,7 +645,7 @@ export class Game {
     for (const [id, player] of this.sim.players) {
       if (this.figures.has(id)) continue;
       const mine = player === this.player;
-      const name = this.online?.roster.find((r) => r.id === id)?.name;
+      const entry = this.online?.roster.find((r) => r.id === id), name = entry?.name;
       // Wait for the name, which can arrive just after the player does.
       if (!mine && !name) continue;
       const color = mine ? undefined : SHIRTS[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % SHIRTS.length];
@@ -652,7 +653,7 @@ export class Game {
       const tag = mine ? null : createNameTag(name!);
       this.scene.add(model.root);
       if (tag) this.scene.add(tag);
-      this.figures.set(id, { player, name: name ?? '', model, tag, track: new Track(), stride: 0, lift: 0, acting: this.visuals?.people ? new Acting(mine ? 0 : this.visuals.people.kindOf(id)) : null });
+      this.figures.set(id, { player, name: name ?? '', model, tag, track: new Track(), stride: 0, lift: 0, acting: this.visuals?.people ? new Acting(mine ? this.look : entry?.look ?? 0) : null });
     }
   }
 
@@ -660,6 +661,12 @@ export class Game {
     f.model.root.removeFromParent();
     disposeModel(f.model.root);
     if (f.tag) disposeNameTag(f.tag);
+  }
+
+  /** Changes what the player wears. Friends in a room see it from the next visit. */
+  setLook(look: number): void {
+    this.look = look;
+    for (const f of this.figures.values()) if (f.player === this.player && f.acting) f.acting = new Acting(look);
   }
 
   /** Moves the models to the blended state and works out what the camera follows. */

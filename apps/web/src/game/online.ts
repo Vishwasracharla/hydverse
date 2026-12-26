@@ -1,3 +1,4 @@
+import { loadPrefs } from './prefs';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   CLOSED, NetSession, PROTOCOL_VERSION, ROOM_NAME, type JoinRequest, type RoomState, type RosterEntry, type Snapshot, type VoiceMessage, type Welcome,
@@ -71,7 +72,7 @@ export class OnlineRoom {
 
   static async enter(entry: Entry, name: string, mapHash: string): Promise<OnlineRoom> {
     const client = new Client(endpoint());
-    const request: JoinRequest = { name, protocol: PROTOCOL_VERSION, sim: __SIM_HASH__, mapHash };
+    const request: JoinRequest = { name, look: loadPrefs().look, protocol: PROTOCOL_VERSION, sim: __SIM_HASH__, mapHash };
     let room: Room;
     try {
       if (entry.kind === 'create') room = await client.create(ROOM_NAME, request);
