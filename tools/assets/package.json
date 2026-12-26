@@ -1,0 +1,16 @@
+{
+  "name": "@hydverse/asset-tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "@playwright/test": "1.66.1",
+    "meshoptimizer": "1.3.0",
+    "sharp": "0.35.6",
+    "three": "0.188.0"
+  }
+}

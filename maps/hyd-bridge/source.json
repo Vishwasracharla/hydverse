@@ -1,0 +1,57 @@
+{
+  "id": "hyd-bridge",
+  "description": "Durgam Cheruvu Cable Bridge, Madhapur, HITEC City, Gachibowli and the Financial District",
+  "source": "OpenStreetMap through the Overpass API",
+  "url": "https://overpass-api.de/api/interpreter",
+  "license": "ODbL 1.0",
+  "attribution": "© OpenStreetMap contributors",
+  "licenseUrl": "https://www.openstreetmap.org/copyright",
+  "snapshot": "2026-12-26T00:00:00Z",
+  "bbox": {
+    "south": 17.405,
+    "west": 78.325,
+    "north": 17.461,
+    "east": 78.4115
+  },
+  "sha256": "034b4749f2e660de2cd960d5a7665471308f8de07aa4a560d8af2ce373f39def",
+  "projection": "EPSG:32644",
+  "origin": {
+    "lon": 78.39,
+    "lat": 17.432
+  },
+  "tileSize": 256,
+  "tiles": [
+    {
+      "minX": -7,
+      "maxX": 7,
+      "minZ": -12,
+      "maxZ": 3
+    },
+    {
+      "minX": -23,
+      "maxX": -8,
+      "minZ": -6,
+      "maxZ": 8
+    }
+  ],
+  "knownGaps": [
+    "OpenStreetMap has no elevation here. Ground is flat, and every deck, ramp, underpass and water height is hand-authored.",
+    "Almost all building heights are missing, so they are estimated from footprint size.",
+    "No road has a width tag. Widths come from lane counts or road class.",
+    "Pylon position, pylon shape, cable count and cable layout are estimates. Published pylon heights disagree (50 m and 57 m).",
+    "The upper Bio-Diversity flyover, the southbound PJR flyover and the northbound ring road can be driven, but not entered legally from inside the map, because their approach roads start outside it.",
+    "Metro track position is from the source. Its height, piers and station halls are estimates. Some spans have no pier, because the source gives no road widths to show where one fits.",
+    "Short residential or service roads tagged below ground are drawn at ground level, including one under the ring road beside the PJR flyover.",
+    "The Gachibowli flyovers stack in the order press reports give: Gachibowli, then Shilpa Layout, then PJR on top. Their heights are estimates, because no published figure was found.",
+    "Short ring road bridges near Nanakramguda with no mapped road beneath them are drawn at ground level.",
+    "Some ground roads beside the ends of ramps lose width, because the source gives centrelines but no widths. The build report lists them.",
+    "Cyber Towers and other landmark buildings are plain blocks from their footprints.",
+    "Footpaths, steps, trees, signals and signs are not built."
+  ],
+  "detailTiles": {
+    "minX": -2,
+    "maxX": 1,
+    "minZ": -2,
+    "maxZ": 1
+  }
+}
