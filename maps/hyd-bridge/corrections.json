@@ -1,0 +1,121 @@
+{
+  "note": "Hand-authored corrections keyed by OpenStreetMap way ID. Every height here is an estimate in metres above flat ground.",
+  "waterY": -6,
+  "chains": [
+    {
+      "id": "cable-bridge-east", "ways": [1201412882, 852586032, 852586034],
+      "median": "cable-bridge-west",
+      "narrow": { "from": 862, "leftHalf": 3.8, "why": "The third lane leaves on the Madhapur ramp. Carriageways are only 5 to 8 m apart beyond it." },
+      "profile": [[0, 0], [158, 6.5], [240, 7.6], [365, 9], [560, 8], [860, 7], [2470, 6.5], [2606, 0]]
+    },
+    { "id": "cable-bridge-west", "ways": [852586029, 852586035, 852586033], "median": "cable-bridge-east", "sameHeightAs": "cable-bridge-east",
+      "narrow": { "to": 1722, "leftHalf": 3.8, "why": "The third lane joins from the Mindspace ramp." } },
+    { "id": "ramp-to-madhapur", "ways": [892933545], "leaves": "cable-bridge-east" },
+    { "id": "ramp-from-mindspace", "ways": [892933544], "joins": "cable-bridge-west" },
+    {
+      "id": "road-52-east", "ways": [1270832077, 1085336824, 1270832080],
+      "median": "road-52-west",
+      "profile": [[0, 0], [150, 0], [288, 6.05], [316, 6.05], [432, 0], [478, 0]]
+    },
+    { "id": "road-52-west", "ways": [1270832079, 1085336819, 1270832078], "median": "road-52-east", "sameHeightAs": "road-52-east" },
+    {
+      "id": "mindspace-flyover-west", "ways": [852979205, 687564590, 1310173479],
+      "median": "mindspace-flyover-east",
+      "profile": [[0, 0], [20, 0], [260, 6.6], [400, 7.2], [785, 7], [966, 0]]
+    },
+    { "id": "mindspace-flyover-east", "ways": [1310173480, 687564589, 852979204], "median": "mindspace-flyover-west", "sameHeightAs": "mindspace-flyover-west" },
+    {
+      "id": "hitec-flyover-south", "ways": [609663731, 233495773, 368749000, 435248369, 368748997],
+      "median": "hitec-flyover-north",
+      "profile": [[0, 0], [20, 0], [200, 6.6], [660, 6.6], [800, 0]]
+    },
+    { "id": "hitec-flyover-north", "ways": [233495771, 435248368, 368749001, 368748998, 609663730], "median": "hitec-flyover-south", "sameHeightAs": "hitec-flyover-south" },
+    { "id": "mindspace-underpass-north", "ways": [1324075718, 477491164, 1240970407], "covered": [172, 275], "profile": [[0, 0], [10, 0], [168, -6.4], [279, -6.4], [400, 0], [417, 0]] },
+    { "id": "mindspace-underpass-south", "ways": [1324075720, 563788682, 1324075719], "covered": [143, 250], "profile": [[0, 0], [20, 0], [140, -6.4], [254, -6.4], [416, 0], [426, 0]] },
+    { "id": "ayyappa-underpass", "ways": [581459346, 581459345, 581459347], "covered": [238, 303], "profile": [[0, 0], [60, 0], [232, -6.4], [309, -6.4], [480, 0], [613, 0]] },
+    { "id": "bio-diversity-level-1", "ways": [1311222123, 313363622, 1331920304, 1331920302, 1311222125], "profile": [[0, 0], [10, 0], [240, 6.6], [580, 6.6], [799, 0]] },
+    { "id": "bio-diversity-level-2", "ways": [763445254, 761521220, 761521222, 761521221, 763445255], "profile": [[0, 0], [20, 0], [225, 6.8], [560, 13], [700, 13], [1030, 0]] },
+    {
+      "id": "gachibowli-flyover-east", "ways": [906111927, 158761178, 906111926],
+      "median": "gachibowli-flyover-west",
+      "profile": [[0, 0], [20, 0], [215, 6.6], [620, 6.6], [900, 0], [1064, 0]]
+    },
+    { "id": "gachibowli-flyover-west", "ways": [1310210415, 158759348, 749707311], "median": "gachibowli-flyover-east", "sameHeightAs": "gachibowli-flyover-east" },
+    { "id": "shilpa-layout-flyover-east", "ways": [1201407444, 1134048309, 1202456949, 1202456951], "profile": [[0, 6.6], [80, 6.6], [500, 12.9], [1130, 12.9], [1335, 7], [1550, 0], [1570, 0]] },
+    { "id": "shilpa-layout-flyover-west", "ways": [1202456950, 1202456948, 824537727, 1203499925, 1201407447], "profile": [[0, 0], [10, 0], [235, 6.9], [430, 12.7], [905, 12.9], [1370, 0], [1386, 0]] },
+    { "id": "pjr-flyover-north", "ways": [1466377019, 1213171339, 1466377023, 1466377022, 1466377021], "median": "pjr-flyover-south",
+      "beside": [{ "chain": "ring-road-north", "from": 340, "to": 620 }],
+      "profile": [[0, 6.6], [350, 6.6], [640, 19.2], [700, 19.2], [1350, 0], [1369, 0]] },
+    { "id": "pjr-flyover-south", "ways": [1466377020, 1466377024, 1466377025, 1310438745, 1411782955], "median": "pjr-flyover-north", "sameHeightAs": "pjr-flyover-north",
+      "beside": [{ "chain": "ring-road-south", "to": 1315 }] },
+    {
+      "id": "ring-road-south", "ways": [55821285, 207842297, 207842294, 157809619, 207842292, 207842301, 207842295, 393009743],
+      "beside": [{ "chain": "pjr-flyover-south", "to": 640 }],
+      "profile": [[0, 0], [442, 0], [572, 6.3], [640, 6.6], [735, 6.6], [1050, 0], [1950, 0], [2225, 6.6], [2320, 6.6], [2600, 0], [2756, 0]]
+    },
+    {
+      "id": "ring-road-north", "ways": [207842306, 207842287, 207842296, 207842281, 398206944, 157809620, 207842317, 1201407445, 1201407446, 378333807],
+      "beside": [{ "chain": "pjr-flyover-north", "from": 2347 }],
+      "profile": [[0, 0], [110, 0], [370, 6.6], [470, 6.6], [760, 0], [1660, 0], [1960, 6.6], [2367, 6.6], [2600, 0], [2612, 0]]
+    },
+    { "id": "babukhan-bridge-west", "ways": [1201407448, 1201014619, 1201014620], "profile": [[0, 0], [10, 0], [200, 6.05], [232, 6.05], [420, 0], [504, 0]] },
+    { "id": "babukhan-bridge-east", "ways": [1134049610, 1201407450, 1201014621, 1189315303, 1386066871], "profile": [[0, 0], [30, 0], [322, 6.05], [356, 6.05], [490, 0], [503, 0]] }
+  ],
+  "tagFixes": {
+    "1466377019": { "tags": { "lanes": "3", "oneway": "yes" }, "why": "One side of the six-lane PJR flyover. The source gives the total for both sides, or nothing." },
+    "1213171339": { "tags": { "lanes": "3", "oneway": "yes" }, "why": "One side of the six-lane PJR flyover. The source gives the total for both sides, or nothing." },
+    "1466377023": { "tags": { "lanes": "3", "oneway": "yes" }, "why": "One side of the six-lane PJR flyover. The source gives the total for both sides, or nothing." },
+    "1466377022": { "tags": { "lanes": "3", "oneway": "yes" }, "why": "One side of the six-lane PJR flyover. The source gives the total for both sides, or nothing." },
+    "1466377021": { "tags": { "lanes": "3", "oneway": "yes" }, "why": "One side of the six-lane PJR flyover. The source gives the total for both sides, or nothing." },
+    "1466377020": { "tags": { "lanes": "3", "oneway": "yes" }, "why": "One side of the six-lane PJR flyover. The source gives the total for both sides, or nothing." },
+    "1466377024": { "tags": { "lanes": "3", "oneway": "yes" }, "why": "One side of the six-lane PJR flyover. The source gives the total for both sides, or nothing." },
+    "1466377025": { "tags": { "lanes": "3", "oneway": "yes" }, "why": "One side of the six-lane PJR flyover. The source gives the total for both sides, or nothing." },
+    "1310438745": { "tags": { "lanes": "3", "oneway": "yes" }, "why": "One side of the six-lane PJR flyover. The source gives the total for both sides, or nothing." },
+    "1411782955": { "tags": { "lanes": "3", "oneway": "yes" }, "why": "One side of the six-lane PJR flyover. The source gives the total for both sides, or nothing." }
+  },
+  "cableBridge": {
+    "chain": "cable-bridge-east",
+    "centreChainage": 365,
+    "mainSpan": 233.85,
+    "pylonHeightAboveWater": 57,
+    "cablesPerSide": 14,
+    "sources": {
+      "mainSpan": "https://www.constructionworld.in/gold/transport-infrastructure/highways-and-roads-infrastructure/span-of-success/24878",
+      "pylonHeight": "Press reports give 57 m, Wikipedia lists 50 m. Unresolved."
+    }
+  },
+  "metro": { "railY": 13.4, "why": "High enough to clear the HITEC City flyover. The real height is not published in the source." },
+  "places": [
+    { "name": "Cable Bridge", "x": 0, "z": 30 }, { "name": "Inorbit Mall", "x": -356, "z": -394 }, { "name": "IKEA", "x": -1515, "z": -909 },
+    { "name": "Shilparamam", "x": -1280, "z": -2372 }, { "name": "Gachibowli Junction", "x": -2790, "z": -775 },
+    { "name": "Indian School of Business", "x": -5317, "z": -430 }, { "name": "Microsoft", "x": -4945, "z": -119 },
+    { "name": "Google", "x": -4950, "z": 1555 }, { "name": "ICICI Bank", "x": -5702, "z": 887 }
+  ],
+  "meetingPoint": { "x": -108, "z": 20, "name": "Lakeside meeting point" },
+  "journeys": [
+    {"id": "cyber-towers-raidurg", "from": ["Cyber Towers", 17.45013, 78.38088], "to": ["Raidurg Metro Station", 17.44218, 78.37718]},
+    {"id": "raidurg-gachibowli", "from": ["Raidurg Metro Station", 17.44218, 78.37718], "to": ["Gachibowli Junction", 17.43900, 78.36370]},
+    {"id": "gachibowli-dlf", "from": ["Gachibowli Junction", 17.43900, 78.36370], "to": ["DLF bus stop", 17.44454, 78.35368]},
+    {"id": "gachibowli-financial-district", "from": ["Gachibowli Junction", 17.43900, 78.36370], "to": ["Financial District", 17.41298, 78.33863]},
+    {"id": "financial-district-kokapet", "from": ["Financial District", 17.41298, 78.33863], "to": ["Kokapet", 17.39486, 78.33652]},
+    {"id": "madhapur-jubilee-hills", "from": ["Madhapur", 17.44089, 78.39163], "to": ["Jubilee Hills Check Post", 17.42660, 78.41555]},
+    {"id": "jubilee-hills-banjara-hills", "from": ["Jubilee Hills Check Post", 17.42660, 78.41555], "to": ["Banjara Hills", 17.41775, 78.43990]},
+    {"id": "kondapur-hitec-city", "from": ["Kondapur", 17.45879, 78.37306], "to": ["HITEC City", 17.45081, 78.38345]}
+  ],
+  "routes": {
+    "loop": [852638378, 852586032, 852586036, 1189633189, 852586035, 1201412881, 852638378],
+    "leaveToMadhapur": [852638378, 852586032, 892933545, 1386567958],
+    "joinFromMindspace": [1150094627, 892933544, 852586035, 1201412881],
+    "hitec": [687564590, 477491164, 435248368, 581459345, 609663731, 563788682, 687564590],
+    "corridor": [314808459, 313352846, 1334236322, 563605074, 1209035338, 313352130, 314808459],
+    "bridgeToHitec": [852586035, 687564590, 435248368],
+    "bioDiversityLevel1": [1331920304, 477491164],
+    "bioDiversityLevel2": [761521220, 477491164],
+    "financial": [158759348, 313360323, 1025057599, 55825263, 1213171339, 158761178, 158759348],
+    "bridgeToFinancial": [852586035, 158759348, 313360323],
+    "ringToShilpa": [207842287, 1134048309, 852638378],
+    "shilpaToRing": [824537727, 207842295],
+    "pjrToRing": [1466377024, 207842295],
+    "babukhanBridges": [1201407448, 1201014621, 1201407451]
+  }
+}
