@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BenchmarkResult } from '../game/benchmark';
 import { BridgeWorld, loadBridge } from '../game/bridgeWorld';
 import { detectCapabilities } from '../game/capabilities';
@@ -130,7 +130,8 @@ export function App() {
   const menuOpen = panel === 'settings' || panel === 'friends' || result !== null;
   const pausedRef = useRef(menuOpen);
   pausedRef.current = menuOpen;
-  useEffect(() => game.current?.input.pause(menuOpen), [menuOpen]);
+  // Before the screen updates, so a key pressed as a panel closes is not lost.
+  useLayoutEffect(() => game.current?.input.pause(menuOpen), [menuOpen]);
   const mapView = useCallback(() => game.current?.mapView() ?? null, []);
 
   const changeSettings = (next: GraphicsSettings) => {

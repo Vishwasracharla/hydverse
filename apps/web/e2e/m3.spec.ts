@@ -110,6 +110,7 @@ test('explains a bad code and an offline server, and still works alone', async (
   await page.getByRole('button', { name: 'Create a private room' }).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Could not reach the game server', { timeout: 15000 });
   await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.down('KeyW');
   await expect.poll(async () => Number(await page.getByTestId('speed').textContent()), { timeout: 15000 }).toBeGreaterThan(5);
 });
