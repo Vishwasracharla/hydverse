@@ -1,0 +1,156 @@
+{
+ "note": "Corrections to single buildings, applied at every map build. The downloaded source is never changed. Fields: kind, height (metres), floors, wall, glass, facade (grid, fins, cores, ribbon, sheer or box), why, references. The city editor writes the same format.",
+ "buildings": {
+  "way/386897463": {
+   "wall": "#aab2ad",
+   "glass": "#4f7288",
+   "facade": "grid",
+   "why": "pale grid over blue glass in the photographs",
+   "references": [
+    {
+     "title": "Wave Rock Sez Hyderabad.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Wave_Rock_Sez_Hyderabad.jpg",
+     "author": "Kavali Chandrakanth",
+     "license": "CC0"
+    },
+    {
+     "title": "Wave rock building, Financial district.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Wave_rock_building,_Financial_district.jpg",
+     "author": "IM3847",
+     "license": "CC BY-SA 4.0"
+    }
+   ]
+  },
+  "way/1222714453": {
+   "wall": "#aab2ad",
+   "glass": "#4f7288",
+   "facade": "grid",
+   "why": "pale grid over blue glass in the photographs",
+   "references": [
+    {
+     "title": "Wave Rock Sez Hyderabad.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Wave_Rock_Sez_Hyderabad.jpg",
+     "author": "Kavali Chandrakanth",
+     "license": "CC0"
+    },
+    {
+     "title": "Wave rock building, Financial district.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Wave_rock_building,_Financial_district.jpg",
+     "author": "IM3847",
+     "license": "CC BY-SA 4.0"
+    }
+   ]
+  },
+  "way/1222714454": {
+   "wall": "#aab2ad",
+   "glass": "#4f7288",
+   "facade": "grid",
+   "why": "pale grid over blue glass in the photographs",
+   "references": [
+    {
+     "title": "Wave Rock Sez Hyderabad.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Wave_Rock_Sez_Hyderabad.jpg",
+     "author": "Kavali Chandrakanth",
+     "license": "CC0"
+    },
+    {
+     "title": "Wave rock building, Financial district.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Wave_rock_building,_Financial_district.jpg",
+     "author": "IM3847",
+     "license": "CC BY-SA 4.0"
+    }
+   ]
+  },
+  "way/630847222": {
+   "wall": "#aab2ad",
+   "glass": "#4f7288",
+   "facade": "grid",
+   "why": "pale grid over blue glass in the photographs",
+   "references": [
+    {
+     "title": "Wave Rock Sez Hyderabad.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Wave_Rock_Sez_Hyderabad.jpg",
+     "author": "Kavali Chandrakanth",
+     "license": "CC0"
+    },
+    {
+     "title": "Wave rock building, Financial district.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Wave_rock_building,_Financial_district.jpg",
+     "author": "IM3847",
+     "license": "CC BY-SA 4.0"
+    }
+   ]
+  },
+  "way/558276571": {
+   "glass": "#41698f",
+   "facade": "sheer",
+   "why": "smooth blue glass in the photograph",
+   "references": [
+    {
+     "title": "Sattva Knowledge City and Capitaland Buldings in Hyderabad.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Sattva_Knowledge_City_and_Capitaland_Buldings_in_Hyderabad.jpg",
+     "author": "Kavali Chandrakanth",
+     "license": "CC0"
+    }
+   ]
+  },
+  "way/852979201": {
+   "glass": "#41698f",
+   "facade": "sheer",
+   "why": "smooth blue glass in the photograph",
+   "references": [
+    {
+     "title": "Sattva Knowledge City and Capitaland Buldings in Hyderabad.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Sattva_Knowledge_City_and_Capitaland_Buldings_in_Hyderabad.jpg",
+     "author": "Kavali Chandrakanth",
+     "license": "CC0"
+    }
+   ]
+  },
+  "way/852979202": {
+   "glass": "#41698f",
+   "facade": "sheer",
+   "why": "smooth blue glass in the photograph",
+   "references": [
+    {
+     "title": "Sattva Knowledge City and Capitaland Buldings in Hyderabad.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Sattva_Knowledge_City_and_Capitaland_Buldings_in_Hyderabad.jpg",
+     "author": "Kavali Chandrakanth",
+     "license": "CC0"
+    }
+   ]
+  },
+  "way/1133269186": {
+   "kind": "tower",
+   "height": 95,
+   "heightFrom": "estimated from the proportions of the tower in the photograph",
+   "glass": "#3a6aa0",
+   "facade": "sheer",
+   "why": "smooth blue glass with rounded corners",
+   "references": [
+    {
+     "title": "Sattva Knowledge Park Tower 1 Hyderabad.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Sattva_Knowledge_Park_Tower_1_Hyderabad.jpg",
+     "author": "see the file page",
+     "license": "CC BY 4.0"
+    }
+   ]
+  },
+  "way/122796947": {
+   "kind": "shopping",
+   "wall": "#0f4f9e",
+   "facade": "box",
+   "height": 14,
+   "heightFrom": "estimated: two storeys of a furniture store. The source says 2 levels, which the general rule turned into 6.6 m",
+   "why": "plain blue store with a yellow part in the photograph",
+   "references": [
+    {
+     "title": "Ikea.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Ikea.jpg",
+     "author": "Nskjnv.indicwiki",
+     "license": "CC BY-SA 4.0"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><body><script>
+// Original signboards in Telugu and English. The shop names are invented. The road boards name real places.
+const F = "'Noto Sans Telugu','Lohit Telugu','Pothana2000',sans-serif";
+const shops = [
+  ['చాయ్ అడ్డా', 'CHAI ADDA', 'టీ · కాఫీ · బిస్కెట్లు', '#8c1d18', '#ffe9b0'], ['బిర్యానీ మహల్', 'BIRYANI MAHAL', 'Family Restaurant', '#0f5132', '#ffd75e'],
+  ['శ్రీ లక్ష్మి కిరాణా', 'SRI LAKSHMI KIRANA', '& General Stores', '#f5c518', '#7a1010'], ['ఆరోగ్య మెడికల్స్', 'AROGYA MEDICALS', 'Chemist & Druggist', '#ffffff', '#0a7d33'],
+  ['మొబైల్ జంక్షన్', 'MOBILE JUNCTION', 'Sales · Repairs · Recharge', '#1238a6', '#ffffff'], ['టిఫిన్ సెంటర్', 'GODAVARI TIFFINS', 'ఇడ్లీ · దోశ · వడ', '#e85d04', '#ffffff'],
+  ['చార్మి టెక్స్‌టైల్స్', 'CHARMI TEXTILES', 'Silks & Sarees', '#6a1b9a', '#ffe082'], ['నవాబీ బేకరీ', 'NAWABI BAKERY', 'ఉస్మానియా బిస్కెట్లు', '#5d4037', '#ffe0b2'],
+  ['స్టైల్ సెలూన్', 'STYLE SALON', 'Men & Women', '#111111', '#ff4d6d'], ['సాయి హార్డ్‌వేర్', 'SAI HARDWARE', 'Paints · Electricals', '#0b7285', '#fff3bf'],
+  ['విద్యా బుక్స్', 'VIDYA BOOKS', 'Stationery & Prints', '#c92a2a', '#ffffff'], ['తాజా కూరగాయలు', 'TAZA FRESH', 'Fruits & Vegetables', '#2b8a3e', '#ffffff'],
+];
+const roads = [
+  ['జూబ్లీ హిల్స్ ↑', 'Jubilee Hills', '← మాదాపూర్', 'Madhapur'], ['హైటెక్ సిటీ ↑', 'HITEC City', 'గచ్చిబౌలి →', 'Gachibowli'],
+  ['దుర్గం చెరువు ↑', 'Durgam Cheruvu', 'కేబుల్ బ్రిడ్జి', 'Cable Bridge'], ['ఇనార్బిట్ మాల్ రోడ్ ↑', 'Inorbit Mall Road', '← రాయదుర్గం', 'Raidurg'],
+];
+const ads = [
+  ['మన హైదరాబాద్', 'OUR CITY, OUR LAKES', 'Keep Durgam Cheruvu clean', ['#0b486b', '#f56217']], ['హాయిగా నడపండి', 'DRIVE GENTLY', 'Someone is waiting at home', ['#1d2671', '#c33764']],
+  ['మామిడి పండుగ', 'MANGO FESTIVAL', 'Every Sunday by the lake', ['#f7971e', '#d35400']], ['రాత్రి రైడ్', 'NIGHT RIDE', 'Friends · Chai · City lights', ['#141e30', '#35577d']],
+];
+const fit = (g, text, w, size, weight = 700) => { do g.font = `${weight} ${size}px ${F}`; while (g.measureText(text).width > w && (size -= 2) > 8); return size; };
+window.draw = async () => {
+  await document.fonts.ready;
+  const c = document.createElement('canvas'); c.width = c.height = 2048;
+  const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
+  // Rows 0-5: shops, two across, 1024 x 170
+  shops.forEach(([te, en, sub, bg, ink], i) => {
+    const x = (i % 2) * 1024, y = (i >> 1) * 170;
+    const shade = g.createLinearGradient(0, y, 0, y + 170); shade.addColorStop(0, bg); shade.addColorStop(1, bg + 'e0');
+    g.fillStyle = '#222'; g.fillRect(x, y, 1024, 170); g.fillStyle = shade; g.fillRect(x + 5, y + 5, 1014, 160);
+    g.strokeStyle = ink; g.lineWidth = 4; g.strokeRect(x + 14, y + 14, 996, 142); g.fillStyle = ink;
+    fit(g, te, 470, 74); g.fillText(te, x + 265, y + 88); fit(g, en, 440, 54, 800); g.fillText(en, x + 755, y + 66); fit(g, sub, 420, 32, 500); g.fillText(sub, x + 755, y + 120);
+  });
+  // Rows from 1024: road boards 1024 x 256, two across
+  roads.forEach(([a, b, d, e], i) => {
+    const x = (i % 2) * 1024, y = 1024 + (i >> 1) * 256;
+    g.fillStyle = '#0b6b3a'; g.fillRect(x, y, 1024, 256); g.strokeStyle = '#fff'; g.lineWidth = 7; g.strokeRect(x + 12, y + 12, 1000, 232); g.fillStyle = '#fff';
+    g.fillRect(x + 510, y + 30, 4, 196);
+    [[a, b, 262], [d, e, 764]].forEach(([p, q, m]) => { fit(g, p, 450, 66); g.fillText(p, x + m, y + 92); fit(g, q, 450, 50, 600); g.fillText(q, x + m, y + 176); });
+  });
+  // Rows from 1536: billboards 1024 x 256
+  ads.forEach(([te, en, sub, [p, q]], i) => {
+    const x = (i % 2) * 1024, y = 1536 + (i >> 1) * 256;
+    const s = g.createLinearGradient(x, y, x + 1024, y + 256); s.addColorStop(0, p); s.addColorStop(1, q); g.fillStyle = s; g.fillRect(x, y, 1024, 256);
+    g.globalAlpha = 0.14; g.fillStyle = '#fff'; for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(x + 90 + k * 175, y + 250 - (k % 3) * 40, 95 + (k % 2) * 40, 0, 7); g.fill(); } g.globalAlpha = 1;
+    g.fillStyle = '#fff'; fit(g, te, 900, 92); g.fillText(te, x + 512, y + 78); fit(g, en, 860, 62, 800); g.fillText(en, x + 512, y + 156); fit(g, sub, 800, 34, 500); g.fillText(sub, x + 512, y + 214);
+  });
+  return c.toDataURL('image/png');
+};
+window.ready = true;
+</script>

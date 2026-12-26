@@ -1,0 +1,350 @@
+{
+ "bridge-start": {
+  "route": "loop",
+  "start": 0
+ },
+ "jubilee-road45": {
+  "route": "loop",
+  "start": 2700
+ },
+ "jubilee-hills": {
+  "route": "loop",
+  "start": 4300
+ },
+ "bridge-east": {
+  "route": "loop",
+  "start": 1500
+ },
+ "hitec-road": {
+  "route": "hitec",
+  "start": 2400
+ },
+ "hitec-underpass": {
+  "route": "hitec",
+  "start": 1700
+ },
+ "hitec-flyover": {
+  "route": "hitec",
+  "start": 4200
+ },
+ "mindspace-road": {
+  "route": "hitec",
+  "start": 6300
+ },
+ "madhapur": {
+  "route": "hitec",
+  "start": 8400
+ },
+ "cyber-towers-road": {
+  "route": "corridor",
+  "start": 30
+ },
+ "raidurg-road": {
+  "route": "corridor",
+  "start": 900
+ },
+ "gachibowli-road": {
+  "route": "financial",
+  "start": 3000
+ },
+ "gachibowli-flyover": {
+  "route": "financial",
+  "start": 4500
+ },
+ "financial-district": {
+  "route": "financial",
+  "start": 6900
+ },
+ "nanakramguda": {
+  "route": "financial",
+  "start": 8400
+ },
+ "financial-return": {
+  "route": "financial",
+  "start": 10500
+ },
+ "kondapur": {
+  "route": "drive-kondapur-hitec-city",
+  "start": 400
+ },
+ "dlf": {
+  "route": "drive-gachibowli-dlf",
+  "start": 900
+ },
+ "raidurg-gachibowli": {
+  "route": "drive-raidurg-gachibowli",
+  "start": 1500
+ },
+ "inorbit-front": {
+  "from": [
+   -350,
+   4,
+   -120
+  ],
+  "at": [
+   -370,
+   16,
+   -190
+  ],
+  "route": "loop",
+  "start": 0
+ },
+ "inorbit-air": {
+  "from": [
+   -180,
+   70,
+   -60
+  ],
+  "at": [
+   -357,
+   10,
+   -225
+  ],
+  "route": "loop",
+  "start": 0
+ },
+ "cable-bridge": {
+  "from": [
+   -150,
+   8,
+   190
+  ],
+  "at": [
+   0,
+   25,
+   20
+  ],
+  "route": "loop",
+  "start": 300,
+  "fixed": true
+ },
+ "lake": {
+  "from": [
+   -60,
+   2,
+   -60
+  ],
+  "at": [
+   120,
+   6,
+   60
+  ],
+  "route": "loop",
+  "start": 300
+ },
+ "cyber-towers": {
+  "from": [
+   -985,
+   1.8,
+   -2146
+  ],
+  "at": [
+   -918,
+   17,
+   -2060
+  ],
+  "route": "corridor",
+  "start": 60
+ },
+ "cyber-towers-air": {
+  "from": [
+   -820,
+   62,
+   -2190
+  ],
+  "at": [
+   -918,
+   14,
+   -2060
+  ],
+  "route": "corridor",
+  "start": 60
+ },
+ "raidurg-metro": {
+  "from": [
+   -1262,
+   55,
+   -1290
+  ],
+  "at": [
+   -1352,
+   8,
+   -1130
+  ],
+  "route": "corridor",
+  "start": 960
+ },
+ "gachibowli-air": {
+  "from": [
+   -2560,
+   95,
+   -620
+  ],
+  "at": [
+   -2800,
+   25,
+   -830
+  ],
+  "route": "financial",
+  "start": 300
+ },
+ "financial-air": {
+  "from": [
+   -4300,
+   130,
+   900
+  ],
+  "at": [
+   -4700,
+   20,
+   1400
+  ],
+  "route": "financial",
+  "start": 7200
+ },
+ "residential-street": {
+  "from": [
+   1500,
+   1.7,
+   640
+  ],
+  "at": [
+   1560,
+   6,
+   700
+  ],
+  "route": "loop",
+  "start": 4026
+ },
+ "residential-air": {
+  "from": [
+   1500,
+   70,
+   700
+  ],
+  "at": [
+   1700,
+   5,
+   900
+  ],
+  "route": "loop",
+  "start": 4026
+ },
+ "cable-bridge-sunset": {
+  "from": [
+   -150,
+   8,
+   190
+  ],
+  "at": [
+   0,
+   25,
+   20
+  ],
+  "route": "loop",
+  "start": 300,
+  "fixed": true,
+  "query": "time=sunset"
+ },
+ "cable-bridge-night": {
+  "from": [
+   -150,
+   8,
+   190
+  ],
+  "at": [
+   0,
+   25,
+   20
+  ],
+  "route": "loop",
+  "start": 300,
+  "fixed": true,
+  "query": "time=night"
+ },
+ "madhapur-night": {
+  "route": "hitec",
+  "start": 8400,
+  "query": "time=night"
+ },
+ "raidurg-sunset": {
+  "route": "corridor",
+  "start": 900,
+  "query": "time=sunset"
+ },
+ "check-post": {
+  "route": "drive-jubilee-hills-banjara-hills",
+  "start": 30,
+  "query": "time=morning"
+ },
+ "check-post-air": {
+  "from": [
+   2560,
+   110,
+   860
+  ],
+  "at": [
+   2707,
+   38,
+   640
+  ],
+  "route": "drive-madhapur-jubilee-hills",
+  "start": 3500,
+  "query": "time=morning"
+ },
+ "banjara-hills": {
+  "route": "drive-jubilee-hills-banjara-hills",
+  "start": 1380,
+  "query": "time=morning"
+ },
+ "banjara-air": {
+  "from": [
+   4900,
+   130,
+   1900
+  ],
+  "at": [
+   5180,
+   21,
+   1620
+  ],
+  "route": "drive-jubilee-hills-banjara-hills",
+  "start": 2900,
+  "query": "time=morning"
+ },
+ "road-36": {
+  "route": "drive-madhapur-jubilee-hills",
+  "start": 1800,
+  "query": "time=morning"
+ },
+ "heavy-rain": {
+  "route": "corridor",
+  "start": 420,
+  "query": "traffic=normal&weather=storm"
+ },
+ "motorbike": {
+  "route": "corridor",
+  "start": 420,
+  "query": "vehicle=bike&traffic=normal&time=morning"
+ },
+ "mist": {
+  "route": "corridor",
+  "start": 420,
+  "query": "time=morning&weather=mist"
+ },
+ "blue-hour": {
+  "route": "corridor",
+  "start": 960,
+  "query": "time=dusk&traffic=normal"
+ },
+ "early-morning": {
+  "route": "corridor",
+  "start": 60,
+  "query": "time=dawn"
+ },
+ "midday": {
+  "route": "corridor",
+  "start": 700,
+  "query": "time=noon&traffic=normal"
+ }
+}

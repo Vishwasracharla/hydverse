@@ -1,0 +1,187 @@
+{
+ "note": "Landmark models. 'accuracy' says what each one is based on. No model is an exact replica.",
+ "landmarks": [
+  {
+   "id": "cyber-towers",
+   "name": "Cyber Towers",
+   "building": "way/68883448",
+   "lat": 17.450371,
+   "lon": 78.381112,
+   "model": "apps/web/src/visual/landmarks.ts, cyberTowers()",
+   "textures": "none, plain materials",
+   "collision": "map tile, from the mapped outline and height",
+   "levels": "lattice, frames and roof ring within 330 m; walls and glass at any distance",
+   "accuracy": "reference-based reconstruction",
+   "fromSource": [
+    "outline, including the drum radius and the two openings (OpenStreetMap)",
+    "10 floors (OpenStreetMap tag)"
+   ],
+   "fromPhotographs": [
+    "white diagonal lattice, two floors to a diamond",
+    "brown wall bands with ribbon windows",
+    "white ground floor set back",
+    "open white ring at the roof"
+   ],
+   "estimated": [
+    "height in metres: no published figure was found, and sources disagree between 10 and 11 floors",
+    "lattice member size",
+    "entrances, the central court and the canopy are not modelled"
+   ],
+   "references": [
+    {
+     "title": "Cyber Towers (20483).jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Cyber_Towers_(20483).jpg",
+     "author": "Syced",
+     "license": "CC0"
+    },
+    {
+     "title": "Cyber Towers (77219).jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Cyber_Towers_(77219).jpg",
+     "author": "Syced",
+     "license": "CC0"
+    }
+   ],
+   "license": "original model"
+  },
+  {
+   "id": "raidurg-metro",
+   "name": "Raidurg Metro Station",
+   "building": "way/854204711",
+   "lat": 17.442206,
+   "lon": 78.377173,
+   "model": "apps/web/src/visual/landmarks.ts, station()",
+   "textures": "name board drawn at run time",
+   "collision": "map tile, simple hall",
+   "levels": "one",
+   "accuracy": "reference-based reconstruction, outside only",
+   "fromSource": [
+    "outline, position and track line (OpenStreetMap)"
+   ],
+   "fromPhotographs": [
+    "leaning pale concrete walls with small openings",
+    "ribbed underside carried on a central spine",
+    "thin pitched sheet roof on steel frames",
+    "flared pier heads"
+   ],
+   "estimated": [
+    "rail height, roof height and every size above the outline",
+    "position of the name boards"
+   ],
+   "missing": "The footbridge, stairs with arched covers, lifts and the steel gantry at the end of the line are visible in the photographs but are not modelled yet, because their positions are not measured.",
+   "references": [
+    {
+     "title": "Synchrony Raidurg metro station (29584).jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Synchrony_Raidurg_metro_station_(29584).jpg",
+     "author": "see the file page",
+     "license": "CC0"
+    },
+    {
+     "title": "Synchrony Raidurg metro station (47235).jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Synchrony_Raidurg_metro_station_(47235).jpg",
+     "author": "see the file page",
+     "license": "CC0"
+    },
+    {
+     "title": "Synchrony Raidurg metro station.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Synchrony_Raidurg_metro_station.jpg",
+     "author": "see the file page",
+     "license": "CC0"
+    },
+    {
+     "title": "Synchrony Raidurg metro station (25971).jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Synchrony_Raidurg_metro_station_(25971).jpg",
+     "author": "see the file page",
+     "license": "CC0"
+    }
+   ],
+   "license": "original model"
+  },
+  {
+   "id": "durgam-cheruvu-bridge",
+   "name": "Durgam Cheruvu Cable Bridge",
+   "building": null,
+   "lat": 17.4317,
+   "lon": 78.39,
+   "model": "apps/web/src/visual/bridge.ts",
+   "textures": "shared concrete and metal",
+   "collision": "map tile, deck, barriers and pylons",
+   "levels": "one",
+   "accuracy": "reference-based reconstruction",
+   "fromSource": [
+    "deck line (OpenStreetMap)",
+    "233.85 m main span (published)"
+   ],
+   "fromPhotographs": [],
+   "estimated": [
+    "pylon shape and height, where reports disagree between 50 m and 57 m",
+    "cable count and layout"
+   ],
+   "references": [
+    {
+     "title": "Construction World, Span of success",
+     "url": "https://www.constructionworld.in/gold/transport-infrastructure/highways-and-roads-infrastructure/span-of-success/24878",
+     "author": "Construction World",
+     "license": "read for figures only"
+    }
+   ],
+   "license": "original model"
+  },
+  {
+   "id": "inorbit-mall",
+   "name": "Inorbit Mall Cyberabad",
+   "building": "way/68871414",
+   "lat": 17.434033,
+   "lon": 78.386639,
+   "model": "apps/web/src/visual/landmarks.ts, inorbitMall()",
+   "textures": "name lettering drawn at run time in a plain type, not the logo",
+   "collision": "map tile, from the mapped outline and height",
+   "levels": "joints and louvres near the car; walls, tower and mast at any distance",
+   "accuracy": "reference-based reconstruction, outside only",
+   "fromSource": [
+    "outline, including the curved front and the round tower (OpenStreetMap)",
+    "height of the main block (satellite estimate)"
+   ],
+   "fromPhotographs": [
+    "smooth white front with horizontal joints",
+    "round white tower with a gold cap and grey base",
+    "tall blue sign mast with yellow vertical lettering",
+    "sign panels and square posters, shown here as plain colours",
+    "grey service wall with louvres, white ledges and loading bays",
+    "net around the roof court"
+   ],
+   "estimated": [
+    "tower and mast heights",
+    "exact position of the mast",
+    "entrances, terraces and the glass at the rear upper corner are not modelled",
+    "position and size of the roof court"
+   ],
+   "references": [
+    {
+     "title": "Inorbit Mall, Hyderabad (55908).jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Inorbit_Mall,_Hyderabad_(55908).jpg",
+     "author": "Syced",
+     "license": "CC0"
+    },
+    {
+     "title": "Inorbit Mall, Hyderabad.jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Inorbit_Mall,_Hyderabad.jpg",
+     "author": "Syced",
+     "license": "CC0"
+    },
+    {
+     "title": "Inorbit Mall, Hyderabad (84459).jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Inorbit_Mall,_Hyderabad_(84459).jpg",
+     "author": "Syced",
+     "license": "CC0"
+    },
+    {
+     "title": "Inorbit Mall, Hyderabad (16513).jpg",
+     "url": "https://commons.wikimedia.org/wiki/File:Inorbit_Mall,_Hyderabad_(16513).jpg",
+     "author": "Syced",
+     "license": "CC0"
+    }
+   ],
+   "license": "original model"
+  }
+ ]
+}

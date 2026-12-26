@@ -1,0 +1,221 @@
+{
+ "map": "2026-12-26T00:00:00Z",
+ "drives": [
+  {
+   "id": "cyber-towers-raidurg",
+   "from": "Cyber Towers",
+   "to": "Raidurg Metro Station",
+   "sourceKm": 0.95,
+   "gameKm": 0.95,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": true,
+   "turns": 2
+  },
+  {
+   "id": "raidurg-gachibowli",
+   "from": "Raidurg Metro Station",
+   "to": "Gachibowli Junction",
+   "sourceKm": 2.96,
+   "gameKm": 2.96,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": true,
+   "turns": 9
+  },
+  {
+   "id": "gachibowli-dlf",
+   "from": "Gachibowli Junction",
+   "to": "DLF bus stop",
+   "sourceKm": 1.11,
+   "gameKm": 1.11,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": true,
+   "turns": 4
+  },
+  {
+   "id": "gachibowli-financial-district",
+   "from": "Gachibowli Junction",
+   "to": "Financial District",
+   "sourceKm": 5.2,
+   "gameKm": null,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 0.962,
+   "sameRoads": null,
+   "turns": 6
+  },
+  {
+   "id": "financial-district-kokapet",
+   "from": "Financial District",
+   "to": "Kokapet",
+   "sourceKm": 3.97,
+   "gameKm": null,
+   "endsInsideMap": [
+    true,
+    false
+   ],
+   "insideMapShare": 0.016,
+   "sameRoads": null,
+   "turns": 7
+  },
+  {
+   "id": "madhapur-jubilee-hills",
+   "from": "Madhapur",
+   "to": "Jubilee Hills Check Post",
+   "sourceKm": 3.67,
+   "gameKm": 3.67,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": true,
+   "turns": 6
+  },
+  {
+   "id": "jubilee-hills-banjara-hills",
+   "from": "Jubilee Hills Check Post",
+   "to": "Banjara Hills",
+   "sourceKm": 3.04,
+   "gameKm": 3.04,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": true,
+   "turns": 4
+  },
+  {
+   "id": "kondapur-hitec-city",
+   "from": "Kondapur",
+   "to": "HITEC City",
+   "sourceKm": 1.28,
+   "gameKm": 1.25,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": false,
+   "turns": 4
+  },
+  {
+   "id": "inorbit-durgam-cheruvu",
+   "from": "Inorbit Mall",
+   "to": "Durgam Cheruvu Cable Bridge",
+   "sourceKm": 2.77,
+   "gameKm": 2.77,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": true,
+   "turns": 5
+  },
+  {
+   "id": "dlf-kondapur",
+   "from": "DLF bus stop",
+   "to": "Kondapur",
+   "sourceKm": 3.43,
+   "gameKm": 5.6,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 0.393,
+   "sameRoads": false,
+   "turns": 9
+  },
+  {
+   "id": "gachibowli-nanakramguda",
+   "from": "Gachibowli Junction",
+   "to": "Nanakramguda",
+   "sourceKm": 3.82,
+   "gameKm": 3.82,
+   "endsInsideMap": [
+    true,
+    true
+   ],
+   "insideMapShare": 1.0,
+   "sameRoads": true,
+   "turns": 5
+  },
+  {
+   "id": "kokapet-narsingi",
+   "from": "Kokapet",
+   "to": "Narsingi",
+   "sourceKm": 3.34,
+   "gameKm": null,
+   "endsInsideMap": [
+    false,
+    false
+   ],
+   "insideMapShare": 0.0,
+   "sameRoads": null,
+   "turns": 4
+  }
+ ],
+ "roads": {
+  "sourceKmInsideMap": 887.8,
+  "builtKm": 887.8,
+  "missingWays": {},
+  "notBuiltBecauseNotForCars": {
+   "footway": 351,
+   "track": 80,
+   "path": 63,
+   "steps": 48,
+   "construction": 19,
+   "pedestrian": 9,
+   "corridor": 5,
+   "cycleway": 2,
+   "elevator": 1,
+   "services": 1
+  },
+  "centreLinePointsOnSurface": [
+   95977,
+   95977
+  ],
+  "widthFrom": {
+   "lanes": 1059,
+   "class": 11819,
+   "separation": 170,
+   "frontage-estimate": 1410,
+   "width": 3
+  },
+  "narrowedToFitTheirPair": 39,
+  "oppositeCarriagewaySide": {
+   "right": 18576,
+   "left": 38
+  }
+ },
+ "buildings": {
+  "total": 47530,
+  "heightFrom": {
+   "satellite": 33100,
+   "estimated": 14149,
+   "levels": 245,
+   "height": 24,
+   "satellite-min": 12
+  },
+  "addedBeyondOpenStreetMap": 20644,
+  "addedButOverlapping": 37,
+  "cutBackFromRoads": 10050,
+  "leftOutBecauseOnARoad": 1085,
+  "stillTouchingARoad": 0
+ }
+}

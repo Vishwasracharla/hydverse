@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>HYDverse city editor</title>
+<style>
+  :root { color-scheme: dark; font: 14px/1.45 system-ui, sans-serif; background: #15191b; color: #e8e6df }
+  body { margin: 0; display: grid; grid-template-columns: 1fr 350px; height: 100vh }
+  canvas { width: 100%; height: 100%; cursor: crosshair; display: block }
+  main { position: relative; min-width: 0 }
+  aside { overflow: auto; padding: 14px 16px 40px; background: #1d2325; border-left: 1px solid #333c3f }
+  h1 { font-size: 17px; margin: 0 0 8px } h2 { font-size: 14px; margin: 20px 0 6px }
+  label { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; margin: 6px 0 }
+  input, select, textarea, button { font: inherit; color: inherit; background: #2a3235; border: 1px solid #46524f; border-radius: 5px; padding: 5px 8px; min-width: 0 }
+  button { cursor: pointer } button:hover { background: #36413f } button:disabled { opacity: .45; cursor: default }
+  :focus-visible { outline: 2px solid #f0b84a; outline-offset: 1px }
+  .bar { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px } .bar button { background: #1d2325ee }
+  .credit { position: absolute; bottom: 6px; left: 10px; margin: 0; font-size: 12px; background: #15191bcc; padding: 2px 6px }
+  .quiet { color: #a9b3b0 } dl { display: grid; grid-template-columns: 96px 1fr; gap: 3px 8px; margin: 0 } dt { color: #a9b3b0 } dd { margin: 0; overflow-wrap: anywhere }
+  ul { list-style: none; padding: 0; margin: 0 } li { border-top: 1px solid #333c3f; padding: 8px 0 } li img { width: 100%; border-radius: 4px; display: block; margin: 6px 0 } a { color: #f0c46e }
+  .row { display: flex; gap: 6px; flex-wrap: wrap }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="map" tabindex="0" aria-label="Map of buildings and roads. Drag to move, scroll to zoom, click to select."></canvas>
+  <div class="bar"><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save</button><button id="export">Download JSON</button><button id="flag" aria-pressed="false">Flag a place</button></div>
+  <p class="credit">© OpenStreetMap contributors, Overture Maps, Google Open Buildings, Microsoft</p>
+</main>
+<aside>
+  <h1>City editor</h1>
+  <p id="status" class="quiet" role="status">Loading…</p>
+  <form id="find" class="row"><input id="query" type="search" placeholder="Name or ID" aria-label="Find a building by name or ID"><button>Find</button></form>
+  <div id="panel"></div>
+</aside>
+<script type="module">
+const $ = (id) => document.getElementById(id), canvas = $('map'), g = canvas.getContext('2d');
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const city = await (await fetch('/api/city')).json();
+let state = { buildings: city.corrections.buildings ?? {}, flags: city.flags.flags ?? [] }, saved = JSON.stringify(state);
+const past = [], future = [];
+let view = { x: 0, z: 0, k: 0.12 }, chosen = null, road = null, flagging = false, sort = 'all';
+for (const b of city.buildings) { const xs = b.ring.map((p) => p[0]), zs = b.ring.map((p) => p[1]); b.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]; }
+for (const r of city.roads) { const xs = r.points.map((p) => p[0]), zs = r.points.map((p) => p[1]); r.box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]; }
+
+function change(next) { past.push(state); future.length = 0; state = next; refresh(); }
+function refresh() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; const dirty = JSON.stringify(state) !== saved; $('save').disabled = !dirty; $('status').textContent = `${Object.keys(state.buildings).length} corrected buildings, ${state.flags.length} flags.${dirty ? ' Not saved yet.' : ''} Rebuild the map to see corrections in the game.`; panel(); draw(); }
+const px = ([x, z]) => [(x - view.x) * view.k + canvas.width / 2, (z - view.z) * view.k + canvas.height / 2];
+const at = (e) => { const r = canvas.getBoundingClientRect(), s = devicePixelRatio; return [((e.clientX - r.left) * s - canvas.width / 2) / view.k + view.x, ((e.clientY - r.top) * s - canvas.height / 2) / view.k + view.z]; };
+let queued = false;
+function draw() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; paint(); }); }
+function paint() {
+  const w = canvas.width / view.k / 2, h = canvas.height / view.k / 2, seen = (b) => b[2] > view.x - w && b[0] < view.x + w && b[3] > view.z - h && b[1] < view.z + h;
+  g.fillStyle = '#15191b'; g.fillRect(0, 0, canvas.width, canvas.height); g.lineJoin = g.lineCap = 'round';
+  for (const r of city.roads) { if (!seen(r.box)) continue; g.strokeStyle = r === road ? '#f0b84a' : '#4a5457'; g.lineWidth = Math.max(1, r.width * view.k); g.beginPath(); r.points.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...px(p))); g.stroke(); }
+  for (const b of city.buildings) { if (!seen(b.box)) continue; g.fillStyle = b === chosen ? '#f0b84a' : state.buildings[b.id] ? '#5fae8b' : b.landmark ? '#c77b58' : '#7d8688'; g.beginPath(); b.ring.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...px(p))); g.fill(); }
+  if (chosen) for (const p of near()) { const [x, y] = px(p.at); g.fillStyle = '#7fc4ec'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }
+  g.font = '13px system-ui'; for (const f of state.flags) { const [x, y] = px([f.x, f.z]); g.fillStyle = '#ff7059'; g.fillRect(x - 1, y - 16, 2, 16); g.fillRect(x, y - 16, 11, 7); if (view.k > 0.5) g.fillText(f.note, x + 14, y - 9); }
+}
+const middle = (b) => [(b.box[0] + b.box[2]) / 2, (b.box[1] + b.box[3]) / 2];
+const near = () => { const [x, z] = middle(chosen); return city.photos.filter((p) => sort === 'all' || p.sort === sort).map((p) => ({ ...p, d: Math.hypot(p.at[0] - x, p.at[1] - z) })).filter((p) => p.d < 250).sort((a, b) => a.d - b.d).slice(0, 25); };
+const inside = (ring, x, z) => { let on = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [c, d] = ring[j]; if ((b > z) !== (d > z) && x < ((c - a) * (z - b)) / (d - b) + a) on = !on; } return on; };
+function edit(patch) { const next = { ...state.buildings[chosen.id], ...patch }; for (const k in next) if (next[k] === '' || next[k] === null || Number.isNaN(next[k])) delete next[k]; const buildings = { ...state.buildings, [chosen.id]: next }; if (!Object.keys(next).length) delete buildings[chosen.id]; change({ ...state, buildings }); }
+function panel() {
+  const p = $('panel'); p.replaceChildren();
+  if (road) { p.append(el('h2', { textContent: road.name || 'Unnamed road' }), facts({ 'OSM way': road.way, Class: road.class, Width: `${road.width} m`, 'One way': road.oneway ? 'yes' : 'no' }), el('p', { className: 'quiet', textContent: 'Road shapes are corrected in corrections.json. Flag the place if something is wrong.' })); return; }
+  if (!chosen) return p.append(el('p', { className: 'quiet', textContent: 'Click a building or a road. Green buildings are already corrected.' }));
+  const fix = state.buildings[chosen.id] ?? {}, [x, z] = middle(chosen);
+  p.append(el('h2', { textContent: chosen.name || 'Unnamed building' }), facts({ ID: chosen.id, Position: `${x.toFixed(0)} m east, ${(-z).toFixed(0)} m north of the origin`, 'Built as': `${chosen.kind}, ${chosen.h} m`, 'Height from': chosen.from, Outline: `${chosen.ring.length} corners` }));
+  const field = (label, input, key, read = (v) => v) => { input.onchange = () => edit({ [key]: read(input.value) }); p.append(el('label', {}, label, input)); };
+  const pick = (all, v) => { const s = el('select', {}, el('option', { value: '', textContent: 'as built' }), ...all.map((o) => el('option', { value: o, textContent: o }))); s.value = v ?? ''; return s; };
+  p.append(el('h2', { textContent: 'Correction' }));
+  field('Type', pick(city.kinds, fix.kind), 'kind'); field('Height, m', el('input', { type: 'number', min: 2, max: 400, step: 0.1, value: fix.height ?? '' }), 'height', parseFloat); field('Floors', el('input', { type: 'number', min: 1, max: 100, value: fix.floors ?? '' }), 'floors', (v) => parseInt(v, 10));
+  field('Front', pick(city.facades, fix.facade), 'facade'); field('Wall', el('input', { type: 'text', placeholder: '#c9ccd0', pattern: '#[0-9a-fA-F]{6}', value: fix.wall ?? '' }), 'wall'); field('Glass', el('input', { type: 'text', placeholder: '#4f7288', pattern: '#[0-9a-fA-F]{6}', value: fix.glass ?? '' }), 'glass'); field('Reason', el('textarea', { rows: 2, value: fix.why ?? '' }), 'why'); field('Height from', el('input', { type: 'text', placeholder: 'where the figure comes from', value: fix.heightFrom ?? '' }), 'heightFrom');
+  if (state.buildings[chosen.id]) p.append(el('button', { textContent: 'Remove this correction', onclick: () => { const buildings = { ...state.buildings }; delete buildings[chosen.id]; change({ ...state, buildings }); } }));
+  p.append(el('h2', { textContent: 'Photographs within 250 m' }), el('p', { className: 'quiet', textContent: 'Being close does not mean a photograph shows this building. Look before you assign one. Pictures load from Wikimedia Commons only when you press Show.' }));
+  const s = el('select', { ariaLabel: 'Kind of photograph' }, ...['all', ...new Set(city.photos.map((q) => q.sort))].map((o) => el('option', { value: o, textContent: o }))); s.value = sort; s.onchange = () => { sort = s.value; panel(); draw(); }; p.append(s);
+  const used = new Set((fix.references ?? []).map((r) => r.title)), list = el('ul');
+  for (const q of near()) {
+    const url = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(q.title.replaceAll(' ', '_'))}`, li = el('li', {}, el('a', { href: url, target: '_blank', rel: 'noreferrer', textContent: q.title }), el('p', { className: 'quiet', textContent: `${q.d.toFixed(0)} m away · ${q.licence || 'licence not stated'} · ${q.author || 'author not stated'} · ${q.taken || 'no date'}` }));
+    const show = el('button', { textContent: 'Show', onclick: () => { show.replaceWith(el('img', { src: `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(q.title)}?width=480`, alt: q.title, referrerPolicy: 'no-referrer' })); } });
+    const use = el('button', { textContent: used.has(q.title) ? 'Unassign' : 'It shows this building', onclick: () => edit({ references: used.has(q.title) ? (fix.references.length > 1 ? fix.references.filter((r) => r.title !== q.title) : null) : [...(fix.references ?? []), { title: q.title, url, author: q.author, license: q.licence }] }) });
+    li.append(el('div', { className: 'row' }, show, use)); list.append(li);
+  }
+  p.append(list.children.length ? list : el('p', { textContent: 'None found.' }));
+}
+const facts = (o) => el('dl', {}, ...Object.entries(o).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
+let drag = null;
+canvas.onpointerdown = (e) => { drag = { x: e.clientX, y: e.clientY, view: { ...view }, moved: false }; canvas.setPointerCapture(e.pointerId); };
+canvas.onpointermove = (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 4) drag.moved = true; if (drag.moved) { view.x = drag.view.x - (dx * devicePixelRatio) / view.k; view.z = drag.view.z - (dy * devicePixelRatio) / view.k; draw(); } };
+canvas.onpointerup = (e) => {
+  const moved = drag?.moved; drag = null; if (moved) return;
+  const [x, z] = at(e);
+  if (flagging) { const note = prompt('What is wrong here?'); flagging = false; $('flag').setAttribute('aria-pressed', 'false'); if (note?.trim()) change({ ...state, flags: [...state.flags, { x, z, note: note.trim() }] }); return; }
+  chosen = city.buildings.find((b) => x >= b.box[0] && x <= b.box[2] && z >= b.box[1] && z <= b.box[3] && inside(b.ring, x, z)) ?? null;
+  road = chosen ? null : city.roads.find((r) => r.points.some((p, i) => { const q = r.points[i + 1]; if (!q) return false; const dx = q[0] - p[0], dz = q[1] - p[1], t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - p[0] - dx * t, z - p[1] - dz * t) < r.width / 2; })) ?? null;
+  panel(); draw();
+};
+canvas.onwheel = (e) => { e.preventDefault(); const before = at(e); view.k = Math.min(12, Math.max(0.05, view.k * Math.exp(-e.deltaY * 0.0015))); const after = at(e); view.x += before[0] - after[0]; view.z += before[1] - after[1]; draw(); };
+$('undo').onclick = () => { if (past.length) { future.push(state); state = past.pop(); refresh(); } };
+$('redo').onclick = () => { if (future.length) { past.push(state); state = future.pop(); refresh(); } };
+$('flag').onclick = () => { flagging = !flagging; $('flag').setAttribute('aria-pressed', String(flagging)); };
+$('save').onclick = async () => { const body = JSON.stringify(state), r = await fetch('/api/corrections', { method: 'PUT', headers: { 'content-type': 'application/json' }, body }); if (r.ok) { saved = body; refresh(); } else $('status').textContent = 'Not saved. See the editor terminal.'; };
+$('export').onclick = () => { const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ buildings: state.buildings }, null, 2)], { type: 'application/json' })), download: 'buildings.json' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+$('find').onsubmit = (e) => { e.preventDefault(); const q = $('query').value.trim().toLowerCase(), b = q && city.buildings.find((o) => o.id === q || o.name?.toLowerCase().includes(q)); if (!b) return void ($('status').textContent = 'Nothing found.'); chosen = b; road = null; [view.x, view.z] = middle(b); view.k = 2; refresh(); };
+addEventListener('keydown', (e) => { if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.closest('input, textarea')) return; e.preventDefault(); $(e.shiftKey ? 'redo' : 'undo').click(); });
+addEventListener('beforeunload', (e) => { if (JSON.stringify(state) !== saved) e.preventDefault(); });
+new ResizeObserver(() => { canvas.width = canvas.clientWidth * devicePixelRatio; canvas.height = canvas.clientHeight * devicePixelRatio; draw(); }).observe(canvas);
+refresh();
+</script>
+</body>
+</html>

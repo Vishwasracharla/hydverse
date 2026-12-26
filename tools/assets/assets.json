@@ -1,0 +1,395 @@
+{
+  "models": {
+    "car": {
+      "category": "Vehicles",
+      "source": "khronos",
+      "name": "Car Concept",
+      "author": "Darmstadt Graphics Group GmbH, Eric Chadwick and contributors",
+      "page": "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept",
+      "license": "CC-BY-4.0",
+      "download": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CarConcept/glTF-Binary/CarConcept.glb",
+      "scale": 0.857,
+      "turn": 180,
+      "triangles": 85000,
+      "groups": "car",
+      "texture": 512
+    },
+    "bike": {
+      "category": "Motorcycles",
+      "length": 2.05,
+      "turn": 90,
+      "triangles": 24000,
+      "texture": 1024,
+      "source": "sketchfab",
+      "name": "Cafe Racer",
+      "author": "Andrei Milin",
+      "page": "https://sketchfab.com/3d-models/none-c02dec85ac0541b8ab6dd56098706b50",
+      "license": "CC-BY-4.0",
+      "download": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-101/c02dec85ac0541b8ab6dd56098706b50.glb"
+    },
+    "auto": {
+      "category": "Vehicles",
+      "length": 2.65,
+      "turn": 0,
+      "triangles": 7600,
+      "texture": 256,
+      "source": "sketchfab",
+      "name": "Autorickshaw1",
+      "author": "IanWhittaker",
+      "page": "https://sketchfab.com/3d-models/none-51e82b5a013e4eb182a5ba69cef13b5a",
+      "license": "CC-BY-4.0",
+      "download": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-025/51e82b5a013e4eb182a5ba69cef13b5a.glb"
+    },
+    "traffic": {
+      "category": "Vehicles",
+      "groups": "traffic",
+      "triangles": 36000,
+      "texture": 512,
+      "source": "sketchfab",
+      "name": "Generic passenger car pack",
+      "author": "Comrade1280",
+      "page": "https://sketchfab.com/3d-models/none-20f9af9b8a404d5cb022ac6fe87f21f5",
+      "license": "CC-BY-4.0",
+      "download": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-102/20f9af9b8a404d5cb022ac6fe87f21f5.glb"
+    },
+    "watertank": {
+      "category": "Buildings",
+      "width": 3.4,
+      "texture": 512,
+      "source": "sketchfab",
+      "name": "Overhead Water tank",
+      "author": "Nodeaxis Interactive",
+      "page": "https://sketchfab.com/3d-models/none-1745c92e50b441c6bf6588e11cdba538",
+      "license": "CC-BY-4.0",
+      "download": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-066/1745c92e50b441c6bf6588e11cdba538.glb"
+    },
+    "busstop": {
+      "category": "Street furniture",
+      "texture": 512,
+      "source": "sketchfab",
+      "name": "bus shelter",
+      "author": "prasetyoheru10",
+      "page": "https://sketchfab.com/3d-models/none-8a5e5f213fdc4101abc0806c8ee2bce3",
+      "license": "CC-BY-4.0",
+      "download": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-154/8a5e5f213fdc4101abc0806c8ee2bce3.glb"
+    },
+    "signal": {
+      "category": "Traffic signals",
+      "height": 5.2,
+      "drop": "Pedestrian",
+      "texture": 512,
+      "source": "sketchfab",
+      "name": "Traffic Lights [Street Assets Vol. 02]",
+      "author": "Alt",
+      "page": "https://sketchfab.com/3d-models/none-ab3efdd259a54d4aba5f878eacbe3f20",
+      "license": "CC-BY-4.0",
+      "download": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-067/ab3efdd259a54d4aba5f878eacbe3f20.glb"
+    },
+    "foodcart": {
+      "category": "Shops",
+      "height": 2.5,
+      "triangles": 6000,
+      "texture": 512,
+      "source": "sketchfab",
+      "name": "Bhelpuri Shop By Ajay |indian local shop",
+      "author": "AJAY",
+      "page": "https://sketchfab.com/3d-models/none-b8449c559da9434fbcdfcfcc92a5a082",
+      "license": "CC-BY-4.0",
+      "download": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-036/b8449c559da9434fbcdfcfcc92a5a082.glb"
+    },
+    "palm": {
+      "category": "Trees",
+      "height": 9,
+      "texture": 512,
+      "source": "sketchfab",
+      "name": "Coconut Palm",
+      "author": "evolveduk",
+      "page": "https://sketchfab.com/3d-models/none-26e787f2ff2e4c0fb004c3b0210805a3",
+      "license": "CC-BY-4.0",
+      "download": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-004/26e787f2ff2e4c0fb004c3b0210805a3.glb"
+    },
+    "raintree": {
+      "category": "Trees",
+      "height": 8.5,
+      "triangles": 2600,
+      "texture": 512,
+      "foliage": "leaves",
+      "twigs": "branches",
+      "cells": 11,
+      "cards": 3,
+      "source": "polyhaven",
+      "name": "tree_small_02",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/tree_small_02",
+      "license": "CC0-1.0",
+      "asset": "tree_small_02",
+      "slice": 0.3
+    },
+    "jacaranda": {
+      "category": "Trees",
+      "height": 10,
+      "triangles": 3200,
+      "texture": 512,
+      "foliage": "leaves",
+      "twigs": "branches",
+      "cells": 12,
+      "cards": 3,
+      "source": "polyhaven",
+      "name": "jacaranda_tree",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/jacaranda_tree",
+      "license": "CC0-1.0",
+      "asset": "jacaranda_tree",
+      "slice": 0.22
+    },
+    "bush": {
+      "category": "Grass",
+      "height": 1.3,
+      "triangles": 300,
+      "texture": 256,
+      "foliage": "leaves",
+      "twigs": "twigs",
+      "cells": 5,
+      "cards": 3,
+      "pick": "_a$|_b$|LOD0",
+      "source": "polyhaven",
+      "name": "searsia_lucida",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/searsia_lucida",
+      "license": "CC0-1.0",
+      "asset": "searsia_lucida",
+      "slice": 0.4
+    },
+    "shrubs": {
+      "category": "Grass",
+      "height": 0.75,
+      "triangles": 2400,
+      "texture": 512,
+      "first": true,
+      "source": "polyhaven",
+      "name": "shrub_04",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/shrub_04",
+      "license": "CC0-1.0",
+      "asset": "shrub_04"
+    },
+    "weeds": {
+      "category": "Grass",
+      "triangles": 2200,
+      "texture": 512,
+      "first": true,
+      "source": "polyhaven",
+      "name": "weed_plant_02",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/weed_plant_02",
+      "license": "CC0-1.0",
+      "asset": "weed_plant_02"
+    },
+    "boulders": {
+      "category": "Rocks",
+      "triangles": 2600,
+      "texture": 1024,
+      "source": "polyhaven",
+      "name": "namaqualand_boulder_02",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/namaqualand_boulder_02",
+      "license": "CC0-1.0",
+      "asset": "namaqualand_boulder_02"
+    },
+    "boulder": {
+      "category": "Rocks",
+      "triangles": 1200,
+      "texture": 512,
+      "source": "polyhaven",
+      "name": "namaqualand_boulder_03",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/namaqualand_boulder_03",
+      "license": "CC0-1.0",
+      "asset": "namaqualand_boulder_03"
+    },
+    "slab": {
+      "category": "Rocks",
+      "triangles": 900,
+      "texture": 512,
+      "source": "polyhaven",
+      "name": "namaqualand_boulder_05",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/namaqualand_boulder_05",
+      "license": "CC0-1.0",
+      "asset": "namaqualand_boulder_05"
+    },
+    "manhole": {
+      "category": "Street furniture",
+      "triangles": 400,
+      "texture": 256,
+      "source": "polyhaven",
+      "name": "water_manhole_cover",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/water_manhole_cover",
+      "license": "CC0-1.0",
+      "asset": "water_manhole_cover"
+    },
+    "utilitybox": {
+      "category": "Street furniture",
+      "triangles": 900,
+      "texture": 512,
+      "source": "polyhaven",
+      "name": "utility_box_01",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/utility_box_01",
+      "license": "CC0-1.0",
+      "asset": "utility_box_01"
+    },
+    "shutter": {
+      "category": "Shops",
+      "triangles": 600,
+      "texture": 512,
+      "first": true,
+      "source": "polyhaven",
+      "name": "rollershutter_door",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/rollershutter_door",
+      "license": "CC0-1.0",
+      "asset": "rollershutter_door"
+    },
+    "trashcan": {
+      "category": "Street furniture",
+      "triangles": 2500,
+      "texture": 256,
+      "source": "polyhaven",
+      "name": "metal_trash_can",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/metal_trash_can",
+      "license": "CC0-1.0",
+      "asset": "metal_trash_can"
+    },
+    "barrier": {
+      "category": "Road barriers",
+      "triangles": 700,
+      "texture": 512,
+      "source": "polyhaven",
+      "name": "concrete_road_barrier_02",
+      "author": "Poly Haven",
+      "page": "https://polyhaven.com/a/concrete_road_barrier_02",
+      "license": "CC0-1.0",
+      "asset": "concrete_road_barrier_02"
+    }
+  },
+  "textures": {
+    "asphalt": {
+      "asset": "asphalt_04",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/asphalt_04",
+      "category": "Ground and walls",
+      "size": 1024
+    },
+    "cracked": {
+      "asset": "asphalt_02",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/asphalt_02",
+      "category": "Ground and walls",
+      "size": 1024
+    },
+    "soil": {
+      "asset": "red_laterite_soil_stones",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/red_laterite_soil_stones",
+      "category": "Ground and walls",
+      "size": 1024
+    },
+    "grass": {
+      "asset": "leafy_grass",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/leafy_grass",
+      "category": "Ground and walls",
+      "size": 1024
+    },
+    "paving": {
+      "asset": "concrete_pavement",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/concrete_pavement",
+      "category": "Ground and walls",
+      "size": 1024
+    },
+    "concrete": {
+      "asset": "brushed_concrete",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/brushed_concrete",
+      "category": "Ground and walls",
+      "size": 512
+    },
+    "plaster": {
+      "asset": "painted_plaster_wall",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/painted_plaster_wall",
+      "category": "Ground and walls",
+      "size": 512
+    },
+    "granite": {
+      "asset": "granite_wall",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/granite_wall",
+      "category": "Ground and walls",
+      "size": 512
+    }
+  },
+  "skies": {
+    "afternoon": {
+      "asset": "wasteland_clouds_puresky",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/wasteland_clouds_puresky",
+      "category": "Skies"
+    },
+    "sunset": {
+      "asset": "kloppenheim_06_puresky",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloppenheim_06_puresky",
+      "category": "Skies"
+    },
+    "night": {
+      "asset": "qwantani_night_puresky",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/qwantani_night_puresky",
+      "category": "Skies"
+    },
+    "noon": {
+      "asset": "kloofendal_43d_clear_puresky",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloofendal_43d_clear_puresky",
+      "category": "Skies"
+    },
+    "morning": {
+      "asset": "kloofendal_48d_partly_cloudy_puresky",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "category": "Skies"
+    },
+    "overcast": {
+      "asset": "overcast_soil_puresky",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/overcast_soil_puresky",
+      "category": "Skies"
+    },
+    "dusk": {
+      "asset": "qwantani_dusk_2_puresky",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/qwantani_dusk_2_puresky",
+      "category": "Skies"
+    }
+  }
+}

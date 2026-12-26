@@ -1,0 +1,6 @@
+# Puts the game and proxy in one private network box on this computer. Used only by deploy/rehearse.mjs.
+services:
+  game: { network_mode: "container:hydverse-rehearsal" }
+  web: { network_mode: "container:hydverse-rehearsal" }
+  # Reached at its own address, so nothing is opened on this computer.
+  relay: { ports: !reset [] }
