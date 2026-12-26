@@ -122,12 +122,23 @@ def turn_bans(edges, relations):
     return sorted(bans)
 
 
-def unsupported_bans(relations) -> list[int]:
-    """Restrictions that pass along a connecting road, which the router cannot enforce."""
-    return sorted(
-        r["id"] for r in relations
-        if r.get("tags", {}).get("type") == "restriction" and any(m["role"] == "via" and m["type"] == "way" for m in r["members"])
-    )
+def road_bans(edges, relations) -> tuple[list[tuple[tuple[int, ...], bool]], list[int]]:
+    """Restrictions that pass along connecting roads: ((from, via, ..., to), only) and the ids that cannot be used."""
+    known = {e.way for e in edges if e.drivable}
+    bans, unusable = [], []
+    for r in relations:
+        t = r.get("tags", {})
+        via = [m["ref"] for m in r.get("members", []) if m["role"] == "via" and m["type"] == "way"]
+        if t.get("type") != "restriction" or not via or set(t.get("except", "").split(";")) & {"motorcar", "motor_vehicle", "vehicle"}:
+            continue
+        rule = t.get("restriction:motorcar", t.get("restriction:motor_vehicle", t.get("restriction", "")))
+        ends = {k: [m["ref"] for m in r["members"] if m["role"] == k and m["type"] == "way"] for k in ("from", "to")}
+        chain = (*ends["from"], *via, *ends["to"])
+        if len(ends["from"]) != 1 or len(ends["to"]) != 1 or not rule.startswith(("no_", "only_")) or not set(chain) <= known:
+            unusable.append(r["id"])
+        else:
+            bans.append((chain, rule.startswith("only_")))
+    return sorted(bans), sorted(unusable)
 
 
 def direction(tags: dict) -> int:
@@ -261,7 +272,8 @@ def fit_widths(edges: list[Edge], fixed: set[int], rails: list[LineString]) -> d
 class Router:
     """Shortest path over directed edges, honouring one-way roads and turn restrictions."""
 
-    def __init__(self, edges: list[Edge], restrictions: list[tuple[int, int, int]]):
+    def __init__(self, edges: list[Edge], restrictions: list[tuple[int, int, int]], along: list[tuple[tuple[int, ...], bool]] = ()):
+        self.along = list(along)
         self.edges = edges
         self.banned = set(restrictions)
         self.out = defaultdict(list)
@@ -271,13 +283,35 @@ class Router:
                 if not e.oneway:
                     self.out[e.b].append((i, False))
 
-    def route(self, from_way: int, to_way: int, start: tuple | None = None) -> list[tuple[int, bool]] | None:
+    def _follow(self, held: tuple, way: int, to: int) -> tuple | None:
+        """How far each banned chain of roads has been driven after moving on to the next road. None if the move completes one."""
+        now = []
+        for ban, k in {*held, *((n, 0) for n, (chain, _) in enumerate(self.along) if chain[0] == way)}:
+            chain, only = self.along[ban]
+            if to == way:
+                now.append((ban, k))
+            elif to == chain[k + 1]:
+                if k + 2 < len(chain):
+                    now.append((ban, k + 1))
+                elif not only:
+                    return None
+            elif only and k + 2 == len(chain):
+                return None
+        return tuple(sorted(now))
+
+    def _held(self, path: list[tuple[int, bool]]) -> tuple:
+        held: tuple = ()
+        for a, b in zip(path, path[1:]):
+            held = self._follow(held, self.edges[a[0]].way, self.edges[b[0]].way) or ()
+        return held
+
+    def route(self, from_way: int, to_way: int, start: tuple | None = None, held: tuple = ()) -> list[tuple[int, bool]] | None:
         starts = [start] if start else [s for v in self.out.values() for s in v if self.edges[s[0]].way == from_way and s[1]]
         # Starting on the first edge of a way makes later waypoints cover the whole way.
         if not start:
             heads = {self.edges[i].b for i, _ in starts}
             starts = [s for s in starts if self.edges[s[0]].a not in heads] or starts
-        queue = [(0.0, n, s, None) for n, s in enumerate(starts)]
+        queue = [(0.0, n, (*s, held), None) for n, s in enumerate(starts)]
         heapq.heapify(queue)
         seen, tick = {}, len(queue)
         while queue:
@@ -290,20 +324,21 @@ class Router:
                 path = [state]
                 while seen[path[-1]] is not None:
                     path.append(seen[path[-1]])
-                return path[::-1]
+                return [s[:2] for s in path[::-1]]
             node = edge.b if state[1] else edge.a
             for nxt in self.out[node]:
                 if nxt[0] == state[0] or (edge.way, node, self.edges[nxt[0]].way) in self.banned:
                     continue
-                if nxt not in seen:
+                after = self._follow(state[2], edge.way, self.edges[nxt[0]].way)
+                if after is not None and (*nxt, after) not in seen:
                     tick += 1
-                    heapq.heappush(queue, (cost + self.edges[nxt[0]].length, tick, nxt, state))
+                    heapq.heappush(queue, (cost + self.edges[nxt[0]].length, tick, (*nxt, after), state))
         return None
 
     def through(self, ways: list[int]) -> list[tuple[int, bool]] | None:
         path: list[tuple[int, bool]] = []
         for a, b in zip(ways, ways[1:]):
-            leg = self.route(a, b, path[-1] if path else None)
+            leg = self.route(a, b, path[-1] if path else None, self._held(path))
             if leg is None:
                 return None
             path += leg if not path else leg[1:]

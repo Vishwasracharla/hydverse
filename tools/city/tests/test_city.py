@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from hydcity.build import compile_map, write
+from hydcity.roads import Router, road_bans
 from hydcity.checks import run
 from hydcity.mesh import fill, walls
 from hydcity.roads import direction, road_width, smooth_profile
@@ -94,6 +95,21 @@ def test_turn_restriction_blocks_the_only_route():
     banned = [*ELEMENTS, {"type": "relation", "id": 90, "tags": {"type": "restriction", "restriction": "no_right_turn"},
               "members": [{"type": "way", "ref": 12, "role": "from"}, {"type": "node", "ref": 4, "role": "via"}, {"type": "way", "ref": 30, "role": "to"}]}]
     assert compile_map(banned, CONFIG, FIXES)["paths"]["loop"] is None
+
+
+def test_turn_restriction_along_a_connecting_road():
+    from types import SimpleNamespace
+    edge = lambda way, a, b: SimpleNamespace(way=way, a=a, b=b, drivable=True, oneway=True, length=10.0)
+    edges = [edge(1, 1, 2), edge(2, 2, 3), edge(3, 3, 4), edge(4, 3, 5), edge(5, 5, 4), edge(6, 4, 6), edge(9, 9, 2)]
+    member = lambda ref, role: {"type": "way", "ref": ref, "role": role}
+    ban = lambda rule, to: [{"id": 7, "tags": {"type": "restriction", "restriction": rule}, "members": [member(1, "from"), member(2, "via"), member(to, "to")]}]
+    ways = lambda r, *w: [edges[i].way for i, _ in r.through(list(w))]
+    assert ways(Router(edges, []), 1, 6) == [1, 2, 3, 6]
+    along, unusable = road_bans(edges, ban("no_left_turn", 3))
+    assert not unusable and ways(Router(edges, [], along), 1, 6) == [1, 2, 4, 5, 6]
+    assert ways(Router(edges, [], along), 9, 6) == [9, 2, 3, 6], "only the banned approach is affected"
+    assert ways(Router(edges, [], along), 1, 2, 6) == [1, 2, 4, 5, 6], "the ban holds across a waypoint"
+    assert ways(Router(edges, [], road_bans(edges, ban("only_right_turn", 4))[0]), 1, 6) == [1, 2, 4, 5, 6]
 
 
 def test_checks_pass_and_catch_a_low_deck(ctx):

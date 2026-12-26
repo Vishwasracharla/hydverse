@@ -21,7 +21,12 @@ export interface Footprint {
   landmark?: string;
   /** Where the height comes from */
   from?: string;
+  /** From maps/hyd-bridge/buildings.json */
+  wall?: string;
+  glass?: string;
+  facade?: Facade;
 }
+export type Facade = 'grid' | 'fins' | 'cores' | 'ribbon' | 'sheer' | 'box';
 export type Kind =
   | 'office' | 'tower' | 'campus' | 'government' | 'luxury' | 'highrise' | 'apartment' | 'house' | 'duplex' | 'traditional' | 'shopping' | 'mixed'
   | 'shop' | 'restaurant' | 'cafe' | 'hospital' | 'school' | 'hotel' | 'warehouse' | 'parking' | 'fuel' | 'worship' | 'construction';
@@ -61,6 +66,8 @@ interface Style {
   boundary?: boolean;
 }
 const STYLES = styles as unknown as Record<Kind, Style>;
+/** Office glass here is mostly blue. */
+const BLUE = ['#1f4f8c', '#2a5f9c', '#254a70', '#35617f', '#2b5560', '#27424f'];
 const GLASS = ['#27424f', '#1e3340', '#35525a', '#43586a', '#2b3f3a'];
 const DOORS = ['#5a3a22', '#3b4a50', '#6d2e22', '#8a8f92'];
 
@@ -102,10 +109,10 @@ type Wall = Frame & { length: number };
 export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }, roofs: RoofProp[], board: NamePlace | null = null, marked: RGB | null = null): void {
   const roll = dice(b.seed);
   const s = STYLES[b.kind];
-  const wallColour = marked ?? shade(rgb(pick(s.walls, roll)), 0.86 + roll() * 0.16);
+  const wallColour = marked ?? ((c) => shade(rgb(b.wall ?? c), 0.86 + roll() * 0.16))(pick(s.walls, roll));
   const accent = rgb(pick(s.accents, roll));
   const white = rgb('#e9e4da');
-  const glassTone = rgb(pick(GLASS, roll));
+  const glassTone = ((c) => rgb(b.glass ?? c))(pick(s.curtain ? BLUE : GLASS, roll));
   const floors = Math.max(1, Math.round(b.h / s.floor));
   const fh = b.h / floors;
   const sides = walls(b.ring) as Wall[];
@@ -129,7 +136,7 @@ export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }
     strip: homes && roll() < 0.6 ? roll() : -1, // A coloured stair column up the front
     clad: roll() < (b.kind === 'house' || homes ? 0.35 : 0.2), // Stone on the ground floor
     framed: homes && roll() < 0.4, // Balconies set in a tall frame
-    glass: Math.floor(roll() * 3),
+    glass: Math.floor(roll() * 5),
   };
   const stone = rgb(pick(['#8d7a68', '#6f6a64', '#a58a6d', '#77675a'], roll));
 
@@ -147,6 +154,20 @@ export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }
     const hollow = s.ground === 'parking' && !shopping && L > 5 && depth > 1.2 ? fh - 0.55 : 0;
     // The first number tells the wall material how tall the wall is, the second how high each point stands. Rain marks follow them.
     out.wall.quad(w.at(0, hollow, 0), w.at(L, hollow, 0), w.at(L, top, 0), w.at(0, top, 0), wallColour, [10 + top, hollow, 10 + top, top]);
+    if (b.facade === 'box') {
+      // A plain store: smooth panels, one entrance and the name
+      for (let u = 3; u < L - 1; u += 3) out.fine.box(w, u, u + 0.04, 0, top, 0, 0.015, shade(wallColour, 0.6), 'btu');
+      if (w === front) {
+        const half = Math.min(L * 0.2, 11);
+        out.trim.box(w, L / 2 - half, L / 2 + half, 0, top * 0.8, 0, 0.6, rgb('#f0b920'), 'b');
+        out.glass.quad(w.at(L / 2 - half * 0.7, 0.1, 0.63), w.at(L / 2 + half * 0.7, 0.1, 0.63), w.at(L / 2 + half * 0.7, 3.6, 0.63), w.at(L / 2 - half * 0.7, 3.6, 0.63), rgb('#27424f'), [0.57, 0, 0.57, 1]);
+        if (board) {
+          const t = 2.2, wide = Math.min(half * 0.85, (t * board.aspect) / 2);
+          out.name.quad(w.at(L / 2 - wide, 6, 0.64), w.at(L / 2 + wide, 6, 0.64), w.at(L / 2 + wide, 6 + (wide * 2) / board.aspect, 0.64), w.at(L / 2 - wide, 6 + (wide * 2) / board.aspect, 0.64), [1, 1, 1], board.uv);
+        }
+      }
+      continue;
+    }
     if (s.open) {
       decks(w, floors, fh, out, white);
       continue;
@@ -161,7 +182,7 @@ export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }
     // Shop walls away from the street get ordinary windows, so they are not blank.
     const first = s.ground === 'plain' || (s.ground === 'shops' && !street) ? 0 : 1;
     if (s.curtain && L > 3) {
-      curtain(w, first, floors, fh, out, glassTone, accent, wallColour, roll, s.curtain === 'grid' ? (['grid', 'fins', 'cores'] as const)[look.glass]! : (['ribbon', 'fins', 'cores'] as const)[look.glass]!);
+      curtain(w, first, floors, fh, out, glassTone, accent, wallColour, roll, b.facade ? b.facade : s.curtain === 'grid' ? (['grid', 'sheer', 'cores', 'sheer', 'fins'] as const)[look.glass]! : (['ribbon', 'sheer', 'cores', 'ribbon', 'fins'] as const)[look.glass]!);
     } else if (s.gallery && street && L > 8) {
       gallery(w, floors, fh, out, accent, white, glassTone, roll);
     } else {
@@ -322,7 +343,8 @@ function balcony(w: Wall, mid: number, y: number, step: number, out: BuildingMes
 }
 
 /** Glass wall in one of four patterns: fins on floor bands, strips between solid panels, glass from slab to slab, or glass between solid ends. */
-function curtain(w: Wall, first: number, floors: number, fh: number, out: BuildingMeshes, glass: RGB, accent: RGB, wall: RGB, roll: () => number, pattern: 'fins' | 'ribbon' | 'grid' | 'cores'): void {
+function curtain(w: Wall, first: number, floors: number, fh: number, out: BuildingMeshes, glass: RGB, accent: RGB, wall: RGB, roll: () => number, pattern: Exclude<Facade, 'box'>): void {
+  if (pattern === 'sheer') return sheer(w, first, floors, fh, out, glass, roll);
   const L = w.length, solid = pattern === 'cores' && L > 14 ? Math.min(7, L * 0.16) : 0.5;
   const [a, b] = [solid, L - solid], n = Math.max(1, Math.round((b - a) / 1.55)), step = (b - a) / n;
   const [low, high] = [first * fh, floors * fh], steel = rgb('#aeb4b7');
@@ -349,6 +371,22 @@ function curtain(w: Wall, first: number, floors: number, fh: number, out: Buildi
     const u = a + k * step, big = pattern === 'fins' ? k % 4 === 0 : k === 0 || k === n;
     (big ? out.trim : out.fine).box(w, u - (big ? 0.07 : 0.03), u + (big ? 0.07 : 0.03), low, high, 0, big ? 0.38 : 0.11, big ? accent : steel, 'btu');
   }
+}
+
+/** Smooth glass from top to bottom with thin joints, the usual front on newer towers here */
+function sheer(w: Wall, first: number, floors: number, fh: number, out: BuildingMeshes, glass: RGB, roll: () => number): void {
+  const L = w.length, n = Math.max(1, Math.round(L / 6)), step = L / n;
+  for (let f = first; f < floors; f++) {
+    const y = f * fh;
+    for (let k = 0; k < n; k++) {
+      // These seeds stand for a room without blinds, dark or lit at night.
+      const seed = roll() < 0.42 ? 0.57 : 0.055;
+      out.glass.quad(w.at(k * step, y + 0.7, 0.05), w.at((k + 1) * step, y + 0.7, 0.05), w.at((k + 1) * step, y + fh, 0.05), w.at(k * step, y + fh, 0.05), shade(glass, 0.93 + roll() * 0.14), [seed, 0, seed, 1]);
+    }
+    out.glass.quad(w.at(0, y, 0.05), w.at(L, y, 0.05), w.at(L, y + 0.7, 0.05), w.at(0, y + 0.7, 0.05), shade(glass, 0.72), [0.055, 0.4, 0.055, 0.6]);
+    out.fine.box(w, 0, L, y + 0.68, y + 0.73, 0.05, 0.08, shade(glass, 0.5), 'blr');
+  }
+  for (let u = 0; u <= L + 0.01; u += L / Math.max(1, Math.round(L / 1.5))) out.fine.box(w, Math.max(0, u - 0.025), Math.min(L, u + 0.025), first * fh, floors * fh, 0.05, 0.09, shade(glass, 0.5), 'btu');
 }
 
 /** The stair column many blocks of flats show to the street, with a vent on every landing */

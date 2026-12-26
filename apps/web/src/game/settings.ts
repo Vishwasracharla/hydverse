@@ -1,11 +1,15 @@
 import type { QualityName } from '../visual/quality';
 
-export type TimeOfDay = 'afternoon' | 'sunset' | 'night';
+export const TIMES = { dawn: 'Early morning', morning: 'Morning', noon: 'Midday', afternoon: 'Golden hour', sunset: 'Sunset', dusk: 'Blue hour', night: 'Night', midnight: 'Midnight' } as const;
+export type TimeOfDay = keyof typeof TIMES;
+export const WEATHERS = { clear: 'Clear', cloudy: 'Partly cloudy', overcast: 'Overcast', rain: 'Light rain', storm: 'Heavy rain', mist: 'Mist' } as const;
+export type Weather = keyof typeof WEATHERS;
 
 export interface GraphicsSettings {
   /** Shadows, planting and model detail */
   quality: QualityName;
   time: TimeOfDay;
+  weather: Weather;
   /** Lowers the drawing size for a while when frames take too long */
   adaptive: boolean;
   /** Internal resolution ceiling. */
@@ -18,7 +22,7 @@ export interface GraphicsSettings {
   materials: 'lit' | 'basic' | 'flat';
 }
 
-const COMMON = { time: 'afternoon', adaptive: true, renderScale: 1, materials: 'lit' } as const;
+const COMMON = { time: 'afternoon', weather: 'clear', adaptive: true, renderScale: 1, materials: 'lit' } as const;
 export const PRESETS: Record<QualityName, GraphicsSettings> = {
   low: { ...COMMON, quality: 'low', resolution: '960x540', drawDistance: 300 },
   medium: { ...COMMON, quality: 'medium', resolution: '1280x720', drawDistance: 600 },
@@ -77,7 +81,8 @@ export function parseUrl(search: string): UrlOptions {
     startMetres: start >= 0 && start < 100000 ? start : 0,
     settings: {
       ...preset,
-      time: one('time', ['afternoon', 'sunset', 'night'], preset.time),
+      time: one('time', Object.keys(TIMES) as TimeOfDay[], preset.time),
+      weather: one('weather', Object.keys(WEATHERS) as Weather[], preset.weather),
       resolution: one('resolution', ['1920x1080', '1280x720', '960x540'], preset.resolution),
       renderScale: scale >= 0.5 && scale <= 1 ? scale : 1,
       drawDistance: ([300, 600, 900] as const).find((d) => String(d) === q.get('distance')) ?? preset.drawDistance,

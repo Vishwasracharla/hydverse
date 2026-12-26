@@ -300,16 +300,24 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> dict:
         if path.contains(Point(*w)):
             spots.append(Point(*w))
             put("busstop", *w, math.atan2(-r[0], -r[1]), 1, KERB)
-    # Low hedges on the dividers.
+    # Clipped hedges on the dividers, with a loose bush here and there. [x, y, z, x, y, z] for each stretch
     for e in streets:
         line = LineString(e.points)
+        last = None
         for v in np.arange(3, line.length - 3, 2.6) if e.oneway else ():
             p, q = (np.array(line.interpolate(w).coords[0]) for w in (v, v + 0.5))
             d = (q - p) / max(1e-6, np.linalg.norm(q - p))
             r = np.array([-d[1], d[0]])
             w = p + r * (e.width / 2 + 0.8)
             if path.contains(Point(*w)) and roads.distance(Point(*(p + r * (e.width / 2 + 4.2)))) < 0.6 and all(Point(*w).distance(c) > 5 for c in crossings):
-                put("bush", *w, seeded.uniform(0, 6.28), seeded.uniform(0.28, 0.45), KERB)
+                if seeded.random() < 0.12:
+                    put("bush", *w, seeded.uniform(0, 6.28), seeded.uniform(0.28, 0.45), KERB)
+                here = [round(float(w[0]), 2), round(float(terrain.ground(*w)) + KERB, 2), round(float(w[1]), 2)]
+                if last and math.dist(last, here) < 4:
+                    props["hedge"].append([*last, *here])
+                last = here
+            else:
+                last = None
     for e in streets:
         line = LineString(e.points)
         for v in np.arange(9, line.length - 5, 9):

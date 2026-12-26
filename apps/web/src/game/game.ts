@@ -139,7 +139,7 @@ export class Game {
     let fault: string | null = null;
     if (realistic) {
       try {
-        visuals = await Visuals.load(renderer, scene, settings.quality, settings.time, world.finish, [x, z]);
+        visuals = await Visuals.load(renderer, scene, settings.quality, settings.time, settings.weather, world.finish, [x, z]);
         world.useVisuals(visuals);
         if (visuals.library.missing.length) fault = `Some scenery could not load: ${visuals.library.missing.join(', ')}.`;
         else if (!visuals.district) fault = 'The finished area is missing. Run pnpm map:build.';
@@ -260,7 +260,7 @@ export class Game {
   /** Day and night use different programs, so the picture holds still while they are swapped. */
   private async relight(settings: GraphicsSettings): Promise<void> {
     const mine = ++this.preparing;
-    await this.visuals!.setTime(settings.time).catch(() => {});
+    await this.visuals!.setTime(settings.time, settings.weather).catch(() => {});
     if (mine === this.preparing && !this.abort.signal.aborted) await this.prepare();
   }
 
@@ -309,7 +309,7 @@ export class Game {
     const { visuals } = this;
     if (visuals) {
       if (visuals.quality !== settings.quality) visuals.setQuality(settings.quality);
-      if (before.time !== settings.time) void this.relight(settings);
+      if (before.time !== settings.time || before.weather !== settings.weather) void this.relight(settings);
     } else {
       this.world.setMaterials(settings.materials);
       this.scene.fog = new THREE.Fog(SKY, 0, settings.drawDistance * 0.6);

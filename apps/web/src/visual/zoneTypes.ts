@@ -10,7 +10,7 @@ export interface ZoneFile {
   tiles: [number, number][];
   meshes: Record<'footpath' | 'kerb' | 'paint' | 'shore' | 'grass', { p: number[]; c?: number[] }>;
   buildings: Footprint[];
-  props: Record<string, Placement[]> & { wire?: [number, number, number, number, number, number][] };
+  props: Record<string, Placement[]> & { wire?: [number, number, number, number, number, number][]; hedge?: [number, number, number, number, number, number][] };
   stations: Station[];
   rail: [x: number, y: number, z: number][][];
   /** Metro piers, with the direction of the track, the ground and the underside of the deck */
@@ -20,7 +20,7 @@ export interface ZoneFile {
 
 /** Geometry as plain arrays, so a worker can hand it over without copying. */
 export interface Packed { attributes: Record<string, { array: Float32Array; size: number }>; index: Uint32Array | null; sphere: [number, number, number, number] }
-export type Surface = 'footpath' | 'kerb' | 'paint' | 'shore' | 'wall' | 'trim' | 'glass' | 'sign' | 'name' | 'fine' | 'cable' | 'glow' | 'bridgeTrim' | 'lattice';
+export type Surface = 'footpath' | 'kerb' | 'paint' | 'shore' | 'wall' | 'trim' | 'glass' | 'sign' | 'name' | 'fine' | 'cable' | 'glow' | 'bridgeTrim' | 'lattice' | 'hedge';
 export interface ZoneMesh { surface: Surface; geometry: Packed; /** Tile centre, for parts that are hidden from far away */ x: number; z: number }
 
 export interface ZoneRequest { url: string; tileSize: number; waterY: number; from: [number, number]; /** Side of the square that covers the zone, in metres */ side: number; /** Colours buildings by where their height comes from */ inspect: boolean }

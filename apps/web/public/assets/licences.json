@@ -329,6 +329,46 @@
       "license": "CC0-1.0",
       "page": "https://polyhaven.com/a/qwantani_night_puresky",
       "changes": "Resized and compressed"
+    },
+    {
+      "kind": "skies",
+      "id": "noon",
+      "name": "kloofendal_43d_clear_puresky",
+      "category": "Skies",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloofendal_43d_clear_puresky",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "skies",
+      "id": "morning",
+      "name": "kloofendal_48d_partly_cloudy_puresky",
+      "category": "Skies",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "skies",
+      "id": "overcast",
+      "name": "overcast_soil_puresky",
+      "category": "Skies",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/overcast_soil_puresky",
+      "changes": "Resized and compressed"
+    },
+    {
+      "kind": "skies",
+      "id": "dusk",
+      "name": "qwantani_dusk_2_puresky",
+      "category": "Skies",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/qwantani_dusk_2_puresky",
+      "changes": "Resized and compressed"
     }
   ],
   "missing": []

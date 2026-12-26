@@ -239,7 +239,7 @@ export class District {
     const trim = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }));
     this.shared = {
       surfaces, models, sign, lamp, relief,
-      by: { footpath: surfaces.paving, kerb: surfaces.kerb, paint: surfaces.paint, shore: surfaces.bank, wall: surfaces.plaster, trim, fine: trim, lattice: trim, glass, sign, cable, glow, bridgeTrim: surfaces.metal },
+      by: { footpath: surfaces.paving, kerb: surfaces.kerb, hedge: surfaces.hedge, paint: surfaces.paint, shore: surfaces.bank, wall: surfaces.plaster, trim, fine: trim, lattice: trim, glass, sign, cable, glow, bridgeTrim: surfaces.metal },
     };
     this.grass = own(new Grass(this.lawns, quality.grass, relief));
     this.root.add(this.grass.mesh);
@@ -373,8 +373,8 @@ function leafy(m: THREE.MeshStandardMaterial, cards: boolean): void {
   if (patched.has(m) || (!cards && !m.alphaTest)) return;
   patched.add(m);
   m.side = THREE.DoubleSide;
-  m.roughness = 0.9;
-  m.envMapIntensity = 0.9;
+  m.roughness = 1;
+  m.envMapIntensity = 0.75;
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTree;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -387,7 +387,7 @@ function leafy(m: THREE.MeshStandardMaterial, cards: boolean): void {
       // Leaves light by the shape of the crown, whichever side is seen.
       .replace('#include <normal_fragment_begin>', cards ? 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;' : '#include <normal_fragment_begin>')
       .replace('#include <map_fragment>', `#include <map_fragment>
-        diffuseColor.rgb *= mix(vec3(0.8, 0.86, 0.78), vec3(1.2, 1.04, 0.86), vTree) * 1.3;`);
+        diffuseColor.rgb *= mix(vec3(0.8, 0.86, 0.78), vec3(1.12, 1.02, 0.8), vTree) * 0.82;`);
   };
   m.customProgramCacheKey = () => `leaf-${cards}`;
 }

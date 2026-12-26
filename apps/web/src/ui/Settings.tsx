@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Capabilities } from '../game/capabilities';
 import type { HudSnapshot } from '../game/game';
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, rebind, type Action, type Bindings } from '../game/input';
-import { PRESETS, type GraphicsSettings } from '../game/settings';
+import { PRESETS, TIMES, WEATHERS, type GraphicsSettings } from '../game/settings';
 
 export function Stat({ label, value }: { label: string; value: string | number | null | undefined }) {
   return <div><dt>{label}</dt><dd>{value ?? '–'}</dd></div>;
@@ -76,7 +76,7 @@ export function Settings(p: Props) {
           <h3>Graphics</h3>
           <label>
             Quality
-            <select value={settings.quality} onChange={(e) => p.onSettings({ ...PRESETS[e.target.value as GraphicsSettings['quality']], time: settings.time, materials: settings.materials })}>
+            <select value={settings.quality} onChange={(e) => p.onSettings({ ...PRESETS[e.target.value as GraphicsSettings['quality']], time: settings.time, weather: settings.weather, materials: settings.materials })}>
               <option value="low">Low</option>
               <option value="medium">Medium</option>
               <option value="high">High</option>
@@ -85,9 +85,13 @@ export function Settings(p: Props) {
           <label>
             Time of day
             <select value={settings.time} onChange={(e) => change({ time: e.target.value as GraphicsSettings['time'] })}>
-              <option value="afternoon">Late afternoon</option>
-              <option value="sunset">Sunset</option>
-              <option value="night">Night</option>
+              {Object.entries(TIMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          <label>
+            Weather
+            <select value={settings.weather} onChange={(e) => change({ weather: e.target.value as GraphicsSettings['weather'] })}>
+              {Object.entries(WEATHERS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
           <label>

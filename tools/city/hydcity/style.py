@@ -104,5 +104,6 @@ def wall_colour(look: dict) -> tuple[int, int, int]:
     """Must match addBuilding in apps/web/src/visual/buildings.ts."""
     roll, walls = dice(look["seed"]), STYLES[look["kind"]]["walls"]
     hexed = walls[int(roll() * len(walls))]
+    hexed = look.get("wall", hexed)
     k = 0.86 + roll() * 0.16
     return tuple(min(255, round(255 * k * (int(hexed[i:i + 2], 16) / 255) ** 2.2)) for i in (1, 3, 5))  # Light, not screen values

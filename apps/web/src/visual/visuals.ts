@@ -5,9 +5,10 @@ import { District } from './district';
 import { Far } from './far';
 import { Library } from './library';
 import { QUALITY, type QualityName } from './quality';
-import type { TimeOfDay } from '../game/settings';
+import type { TimeOfDay, Weather } from '../game/settings';
+import { Rain } from './rain';
 import { Sky } from './sky';
-import { citySurfaces, waterMaterial, type SurfaceName } from './surfaces';
+import { citySurfaces, waterMaterial, WET, type SurfaceName } from './surfaces';
 import { Garage } from './vehicles';
 
 /** Everything that makes the scene look real. The simulation never depends on it. */
@@ -26,6 +27,7 @@ export class Visuals {
   readonly beam = new THREE.SpotLight('#ffedcf', 0, 70, 0.5, 0.65, 1.6);
   private readonly clock = { value: 0 };
   private readonly night = { value: 0 };
+  private readonly rain = new Rain(this.clock);
 
   quality: QualityName;
 
@@ -39,15 +41,15 @@ export class Visuals {
     this.beam.position.set(0, 0.75, -1.6);
     this.beam.target.position.set(0, -0.6, -16);
     this.beam.visible = false;
-    scene.add(this.sky.root, this.beam, this.beam.target);
+    scene.add(this.sky.root, this.rain.mesh, this.beam, this.beam.target);
   }
 
-  static async load(renderer: THREE.WebGLRenderer, scene: THREE.Scene, quality: QualityName, time: TimeOfDay, map: { base: string; hash: string; tileSize: number; waterY: number; relief: Relief | null } | null, start: readonly [number, number] = [0, 0]): Promise<Visuals> {
+  static async load(renderer: THREE.WebGLRenderer, scene: THREE.Scene, quality: QualityName, time: TimeOfDay, weather: Weather, map: { base: string; hash: string; tileSize: number; waterY: number; relief: Relief | null } | null, start: readonly [number, number] = [0, 0]): Promise<Visuals> {
     const v = new Visuals(renderer, scene, quality);
     try {
       const q = QUALITY[quality];
       v.sky.shadows(q.shadow, q.shadowReach);
-      const [surfaces] = await Promise.all([citySurfaces(v.library), v.garage.load(v.library), v.sky.set(time)]);
+      const [surfaces] = await Promise.all([citySurfaces(v.library), v.garage.load(v.library), v.sky.set(time, weather)]);
       v.surfaces = surfaces;
       v.water = waterMaterial(v.clock);
       v.facade = facadeMaterial(v.night, q.anisotropy);
@@ -61,11 +63,11 @@ export class Visuals {
         scene.add(v.district.root);
         v.setQuality(quality);
       }
-      v.applyTime();
+      v.applyTime(weather);
       return v;
     } catch (error) {
       // Leave nothing half drawn behind.
-      scene.remove(v.sky.root);
+      scene.remove(v.sky.root, v.rain.mesh);
       if (v.district) scene.remove(v.district.root);
       if (v.far) scene.remove(v.far.root);
       renderer.toneMapping = THREE.NoToneMapping;
@@ -76,16 +78,22 @@ export class Visuals {
   }
 
   get dark(): boolean {
-    return this.sky.time === 'night';
+    return this.sky.dark > 0.5;
   }
 
-  async setTime(time: TimeOfDay): Promise<void> {
-    await this.sky.set(time);
-    this.applyTime();
+  async setTime(time: TimeOfDay, weather: Weather): Promise<void> {
+    await this.sky.set(time, weather);
+    this.applyTime(weather);
   }
 
-  private applyTime(): void {
-    const level = { afternoon: 0, sunset: 0.3, night: 1 }[this.sky.time];
+  /** 0 is dry, 1 is heavy rain, for sound */
+  raining = 0;
+
+  private applyTime(weather: Weather): void {
+    const level = this.sky.dark;
+    this.raining = { clear: 0, cloudy: 0, overcast: 0, mist: 0, rain: 0.45, storm: 1 }[weather];
+    WET.value = { clear: 0, cloudy: 0, overcast: 0.12, mist: 0.25, rain: 0.8, storm: 1 }[weather];
+    this.rain.set(this.raining, new THREE.Color('#aeb9c2').multiplyScalar(1 - level * 0.7));
     this.night.value = level;
     this.beam.visible = this.dark;
     this.district?.setNight(level);
@@ -111,12 +119,14 @@ export class Visuals {
   update(camera: THREE.Vector3, x: number, y: number, z: number, dt: number, ahead?: readonly [number, number]): void {
     this.clock.value += dt;
     this.sky.follow(camera, x, y, z);
+    this.rain.follow(camera);
     this.district?.update(camera.x, camera.z, ahead);
     this.far?.update(camera.x, camera.z);
   }
 
   dispose(): void {
     this.sky.dispose();
+    this.rain.dispose();
     this.beam.dispose();
     this.garage.dispose();
     this.district?.dispose();

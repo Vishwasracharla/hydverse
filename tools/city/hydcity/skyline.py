@@ -4,28 +4,48 @@ Visual only. Positions, heights and colours are the same as in the tiles, so the
 """
 from __future__ import annotations
 
+import gzip
 import json
+import math
 from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from shapely.geometry import Polygon
+
 from .mesh import fill, polygons, walls
+from .style import classify, wall_colour
 
 UNIT = 0.05  # Metres per stored step
 METRES = 4  # Ground covered by one pixel
 SOIL, GRASS, WOOD, ROAD, WATER = (134, 110, 86), (108, 116, 72), (74, 88, 52), (84, 84, 86), (62, 82, 84)
 
 
-def blocks(ctx: dict) -> tuple[bytes, list]:
+def beyond(ctx: dict, file: Path) -> list:
+    """Buildings past the edge of the map, in the same form as the ones inside."""
+    if not file.exists():
+        return []
+    found = []
+    for source, height, _, ring in json.loads(gzip.decompress(file.read_bytes()))["buildings"]:
+        shape = Polygon(ring).buffer(0)
+        if shape.geom_type != "Polygon" or shape.is_empty:
+            continue
+        c = shape.representative_point()
+        base = ctx["terrain"].ground(c.x, c.y)
+        found.append((str(source), {}, shape, height, shape.area, base, base - 6, classify(str(source), {}, shape.area, height, None, None, math.inf)))
+    return found
+
+
+def blocks(ctx: dict, outside: list) -> tuple[bytes, list]:
     size, parts = ctx["config"]["tileSize"], defaultdict(lambda: ([], []))
-    from .style import wall_colour
-    for _, _, shape, height, area, base, low, look in ctx["footprints"]:
+    for _, _, shape, height, area, base, low, look in [*ctx["footprints"], *outside]:
         if height < 9 and area < 400 or area < 50:
             continue
         c = shape.representative_point()
-        key = ctx["tiles"].key(c.x, c.y)
+        square = (math.floor(c.x / size), math.floor(c.y / size))
+        key = ctx["tiles"].key(c.x, c.y) if ctx["region"].contains(c) else square
         shape = shape.simplify(1.2)
         colour = wall_colour(look)
         side, uv = walls(shape, low - 1, base + height, base)
@@ -40,7 +60,7 @@ def blocks(ctx: dict) -> tuple[bytes, list]:
             row["p"], row["t"], row["c"] = np.clip(p, -32768, 32767), np.clip(np.round(t.reshape(-1, 2) * 10), -32768, 32767), (*tone, 255)
             parts[key][0 if height >= 18 else 1].append(row)
     payload, index = bytearray(), []
-    for key in sorted(ctx["tiles"].keys):
+    for key in sorted({*ctx["tiles"].keys, *parts}):
         both = parts[key]
         entry = [*key]
         for rows in both:
@@ -85,8 +105,8 @@ def ground(ctx: dict, out: Path) -> dict:
     return {"file": "ground.jpg", "x0": x0, "z0": z0, "x1": x1, "z1": z1}
 
 
-def skyline(ctx: dict, out: Path) -> None:
-    payload, index = blocks(ctx)
+def skyline(ctx: dict, out: Path, horizon: Path) -> None:
+    payload, index = blocks(ctx, beyond(ctx, horizon))
     (out / "skyline.bin").write_bytes(payload)
     (out / "skyline.json").write_text(json.dumps({"unit": UNIT, "tiles": index, "ground": ground(ctx, out)}, separators=(",", ":")), "utf8")
     print("skyline", len(payload) // 14 // 3, "triangles", f"{len(payload) / 1e6:.1f} MB")

@@ -5,6 +5,9 @@ import type { Library } from './library';
 type Tint = string | [number, number, number];
 const toned = (t: Tint | undefined) => (Array.isArray(t) ? new THREE.Color().setRGB(...t) : new THREE.Color(t ?? '#ffffff'));
 
+/** How wet the ground is, shared by every surface */
+export const WET = { value: 0 };
+
 export interface SurfaceOptions {
   colour: THREE.Texture | null;
   normal?: THREE.Texture | null;
@@ -28,11 +31,11 @@ varying vec3 vPlace;
 varying vec3 vFace;
 varying vec2 vWall;
 uniform sampler2D tA; uniform sampler2D tAn; uniform sampler2D tB; uniform sampler2D tBn;
-uniform vec3 uTintB; uniform vec4 uSurface; // metres A, metres B, bump strength, mix amount
+uniform vec3 uTintB; uniform float uWet; uniform vec4 uSurface; // metres A, metres B, bump strength, mix amount
 float blotch(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   #define H(q) fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453)
   return mix(mix(H(i), H(i + vec2(1, 0)), f.x), mix(H(i + vec2(0, 1)), H(i + vec2(1, 1)), f.x), f.y); }
-vec3 sT, sB; float sMix;
+vec3 sT, sB; float sMix; float sPool;
 `;
 
 /** A physically based material laid out in world metres, so map geometry needs no texture coordinates. */
@@ -43,7 +46,7 @@ export function surface(o: SurfaceOptions): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       tA: { value: o.colour }, tAn: { value: o.normal ?? null }, tB: { value: o.mix?.colour ?? null }, tBn: { value: o.mix?.normal ?? o.normal ?? null },
-      uTintB: { value: toned(o.mix?.tint) }, uSurface: { value: new THREE.Vector4(o.metres, o.mix?.metres ?? 1, o.bumps ?? 1, o.mix?.amount ?? 0) },
+      uWet: WET, uTintB: { value: toned(o.mix?.tint) }, uSurface: { value: new THREE.Vector4(o.metres, o.mix?.metres ?? 1, o.bumps ?? 1, o.mix?.amount ?? 0) },
     });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nvarying vec3 vFace;\nvarying vec2 vWall;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -87,10 +90,21 @@ export function surface(o: SurfaceOptions): THREE.MeshStandardMaterial {
             tone = mix(tone, tone * vec3(0.66, 0.56, 0.47), exp(-max(0.0, vWall.y) * 1.5) * (0.45 + 0.5 * blotch(flatAt * 1.4)));
           }
         #endif
+        // Wet ground is darker, and rain stands in the low spots.
+        float level = max(0.0, face.y);
+        sPool = 0.0;
+        #ifdef SURFACE_WORN
+          sPool = uWet * smoothstep(0.56, 0.74, blotch(flatAt / 4.7 + 3.0) * 0.7 + blotch(flatAt / 1.3) * 0.3 + uWet * 0.08) * level;
+        #endif
+        tone *= 1.0 - uWet * (0.16 + 0.3 * level);
         diffuseColor.rgb *= tone;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(roughness * (0.82 + 0.36 * (1.0 - broad)), 0.05, 1.0);
         #ifdef SURFACE_WORN
           roughnessFactor -= 0.22 * oil;
+          roughnessFactor = mix(roughnessFactor, 0.34, uWet * 0.8 * level);
+          roughnessFactor = mix(roughnessFactor, 0.04, sPool);
+        #else
+          roughnessFactor = mix(roughnessFactor, 0.45, uWet * 0.7 * level);
         #endif`)
       .replace('#include <normal_fragment_maps>', `
         #ifdef SURFACE_BUMP
@@ -98,7 +112,7 @@ export function surface(o: SurfaceOptions): THREE.MeshStandardMaterial {
           #ifdef SURFACE_MIX
             bump = mix(bump, texture2D(tBn, flatAt / uSurface.y).xyz * 2.0 - 1.0, sMix);
           #endif
-          bump.xy *= uSurface.z;
+          bump.xy *= uSurface.z * (1.0 - 0.97 * sPool);
           normal = normalize(mat3(viewMatrix) * normalize(sT * bump.x + sB * -bump.y + face * bump.z) * faceDirection);
         #endif`);
   };
@@ -107,7 +121,7 @@ export function surface(o: SurfaceOptions): THREE.MeshStandardMaterial {
 }
 
 export type SurfaceName =
-  | 'ground' | 'park' | 'road' | 'deck' | 'concrete' | 'barrier' | 'bank' | 'paving' | 'kerb' | 'plaster' | 'granite' | 'paint' | 'metal';
+  | 'ground' | 'park' | 'road' | 'deck' | 'concrete' | 'barrier' | 'bank' | 'paving' | 'kerb' | 'plaster' | 'granite' | 'paint' | 'metal' | 'hedge';
 
 /** The materials shared by the whole city. */
 export async function citySurfaces(library: Library): Promise<Record<SurfaceName, THREE.MeshStandardMaterial>> {
@@ -130,6 +144,7 @@ export async function citySurfaces(library: Library): Promise<Record<SurfaceName
     granite: surface({ ...of(granite), metres: 2.6, tint: '#cfc2b4', roughness: 0.6 }),
     // Paint wears through with the road under it.
     paint: surface({ colour: asphalt![0], metres: 2.1, tint: '#ffffff', roughness: 0.7, material: { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, emissive: '#fff', emissiveIntensity: 0.05 } }),
+    hedge: surface({ ...of(grass), metres: 0.9, vertexColors: true, bumps: 1.6, tint: [0.75, 1.15, 0.5], roughness: 1 }),
     metal: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.45, metalness: 0.55 }),
   };
 }

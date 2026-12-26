@@ -31,11 +31,14 @@ def main() -> int:
     relief = folder / "elevation.json.gz"
     elevation = json.loads(gzip.decompress(relief.read_bytes())) if relief.exists() else None
     marks = folder / "landmarks.json"
-    ctx = compile_map(elements, config, json.loads((folder / "corrections.json").read_text("utf8")), merged, elevation, folder / ".cache")
+    corrections = json.loads((folder / "corrections.json").read_text("utf8"))
+    single = folder / "buildings.json"
+    corrections["buildings"] = json.loads(single.read_text("utf8"))["buildings"] if single.exists() else {}
+    ctx = compile_map(elements, config, corrections, merged, elevation, folder / ".cache")
     checks = run(ctx)
     manifest = write(ctx, ROOT / "apps/web/public/maps" / args.map, checks)
     dress(ctx, ROOT / "apps/web/public/maps" / args.map, json.loads(marks.read_text("utf8")) if marks.exists() else {"landmarks": []})
-    skyline(ctx, ROOT / "apps/web/public/maps" / args.map)
+    skyline(ctx, ROOT / "apps/web/public/maps" / args.map, folder / "horizon.json.gz")
     if args.overlay:
         from .overlay import draw
         draw(ctx, ROOT / "artifacts/map/overview.png")

@@ -4,7 +4,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildBridge } from './bridge';
 import { addBuilding, type BuildingMeshes, type RoofProp } from './buildings';
 import { cells } from './grass';
-import { cyberTowers, pierHead, station, viaduct } from './landmarks';
+import { cyberTowers, inorbitMall, pierHead, station, viaduct } from './landmarks';
 import { Mesher, rgb } from './mesher';
 import { nameSheet } from './names';
 import type { Packed, Surface, ZoneFile, ZoneMesh, ZoneRequest, ZoneResult } from './zoneTypes';
@@ -65,6 +65,7 @@ async function build({ url, tileSize, waterY, from, side, inspect }: ZoneRequest
     // Shapes are made as if the ground floor were at zero, then raised to where it is.
     for (const m of Object.values(set)) m.lift = b.y;
     if (b.landmark === 'cyber-towers') cyberTowers(b, set);
+    else if (b.landmark === 'inorbit-mall') inorbitMall(b, set, names.place(`${b.id}:pylon`), names.place(b.id));
     else addBuilding(b, set, roofs, names.place(b.id), inspect ? rgb(SOURCES[b.from ?? 'estimated'] ?? '#ff7a1a') : null);
     for (const m of Object.values(set)) m.lift = 0;
     for (const r of roofs.slice(first)) r.y += b.y;
@@ -72,6 +73,25 @@ async function build({ url, tileSize, waterY, from, side, inspect }: ZoneRequest
   for (const s of data.stations) station(s, at(s.ring[0]![0], s.ring[0]![1]), names.place(`station:${s.name}`));
   for (const [x, z, dx, dz, , head] of data.piers) pierHead(x, z, [dx, dz], head, at(x, z));
   for (const l of data.rail) viaduct(l, at);
+  const hedges = new Map<string, Mesher>();
+  for (const [x0, y0, z0, x1, y1, z1] of data.props.hedge ?? []) {
+    const key = `${Math.floor(x0 / tileSize)},${Math.floor(z0 / tileSize)}`;
+    let m = hedges.get(key);
+    if (!m) hedges.set(key, (m = new Mesher()));
+    const l = Math.hypot(x1 - x0, z1 - z0) || 1, [nx, nz] = [(z0 - z1) / l, (x1 - x0) / l];
+    // Uneven, but the same at a point shared by two stretches
+    const bump = (x: number, z: number, k: number) => Math.abs(Math.sin(x * 12.9 + z * 78.2 + k * 3.7));
+    const rib = (x: number, y: number, z: number) => [[0.36, 0], [0.4, 0.45], [0.27, 0.68], [-0.27, 0.7], [-0.4, 0.45], [-0.36, 0]].map(([o, h], k) => {
+      const w = o! * (0.86 + 0.28 * bump(x, z, k));
+      return [x + nx * w, y + h! * (0.88 + 0.24 * bump(x, z, k + 6)), z + nz * w] as const;
+    });
+    const [a, b] = [rib(x0, y0, z0), rib(x1, y1, z1)];
+    for (let k = 0; k < 5; k++) m.quad(b[k]!, a[k]!, a[k + 1]!, b[k + 1]!, rgb(k === 2 ? '#c9d86a' : k % 4 === 0 ? '#5d7a34' : '#96b04c'));
+  }
+  for (const [key, m] of hedges) {
+    const [tx, tz] = key.split(',').map(Number) as [number, number];
+    put('hedge', m.build(), (tx + 0.5) * tileSize, (tz + 0.5) * tileSize);
+  }
   for (const [key, set] of groups) {
     const [tx, tz] = key.split(',').map(Number) as [number, number];
     for (const k of ['wall', 'trim', 'glass', 'sign', 'name', 'fine', 'lattice'] as const) if (!set[k].empty) put(k, set[k].build(), (tx + 0.5) * tileSize, (tz + 0.5) * tileSize);

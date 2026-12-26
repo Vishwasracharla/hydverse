@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { BuildingMeshes, Footprint } from './buildings';
 import { Frame, Mesher, rgb, shade, type RGB, type V3 } from './mesher';
 import type { NamePlace } from './names';
@@ -87,6 +88,99 @@ export function cyberTowers(b: Footprint, out: Out): void {
     pts.push([p[0], b.h, p[1]], [cx, b.h, cz], [q[0], b.h, q[1]]);
   }
   out.wall.triangles(pts, rgb('#b9b3a6'));
+}
+
+/** Inorbit Mall: a white wall sweeping round the front, a tall round tower, a blue sign mast and a plain service side. */
+export function inorbitMall(b: Footprint, out: Out, mast: NamePlace | null, board: NamePlace | null): void {
+  let area = 0;
+  b.ring.forEach(([x, z], i) => { const [p, q] = b.ring[(i + 1) % b.ring.length]!; area += x * q - p * z; });
+  const ring = area > 0 ? [...b.ring].reverse() : b.ring, n = ring.length;
+  const white = rgb('#f8f6f1'), grey = rgb('#85878a'), dark = rgb('#25282c'), steel = rgb('#4f585e');
+  const down = b.low - b.y - 0.6, h = b.h, top = h + 1.2;
+  const tower = { x: -411, z: -184, r: 9.4 };
+  const posters = ['#8f4460', '#4b7d76', '#b38a52', '#4a5a80', '#97503f', '#8d8a80'].map(rgb);
+  let named = false;
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % n]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (l < 0.05) return;
+    const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2, d: [number, number] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], f = new Frame([p[0], 0, p[1]], d, [-d[1], d[0]]);
+    const front = mz > -215, age: [number, number, number, number] = [10 + top, down, 10 + top, top];
+    if (front) {
+      out.wall.quad(f.at(0, down, 0), f.at(l, down, 0), f.at(l, top, 0), f.at(0, top, 0), white, age);
+      out.trim.box(f, 0, l, down, 2.4, 0, 0.12, grey, 'b');
+      // Panel joints
+      for (let y = 5; y < top; y += 2.1) out.fine.box(f, 0, l, y, y + 0.05, 0, 0.012, shade(white, 0.55), 'btulr');
+      if (Math.hypot(mx - tower.x, mz - tower.z) < tower.r + 3 || l < 5) return;
+      if (board && !named && l > 14) {
+        named = true;
+        const half = Math.min(l * 0.42, 7), t = (half * 2) / board.aspect;
+        out.trim.box(f, l / 2 - half - 0.3, l / 2 + half + 0.3, 19.2, 19.2 + t + 0.6, 0, 0.35, dark, 'b');
+        out.name.quad(f.at(l / 2 - half, 19.5, 0.37), f.at(l / 2 + half, 19.5, 0.37), f.at(l / 2 + half, 19.5 + t, 0.37), f.at(l / 2 - half, 19.5 + t, 0.37), [1, 1, 1], board.uv);
+      } else out.trim.box(f, 0.7, l - 0.7, 18, 22.2, 0, 0.4, i % 2 ? rgb('#a3202a') : dark, 'b');
+      // Square posters in two rows. They are plain colours, not anyone's advertising.
+      const k = Math.max(1, Math.floor(l / 3.6)), step = l / k;
+      for (let c = 0; c < k; c++) for (let row = 0; row < 2; row++) {
+        const u = c * step + 0.35, y = 7.6 + row * 4.3, tone = posters[(i * 5 + c * 2 + row * 3) % posters.length]!;
+        out.trim.box(f, u, u + step - 0.7, y, y + 3.7, 0, 0.18, tone, 'b');
+        out.trim.box(f, u + 0.4, u + step - 1.1, y + 0.5, y + 1.5, 0.18, 0.2, shade(tone, 1.35), 'btulr');
+      }
+      return;
+    }
+    // Service side: grey below, white above, with a ledge at every floor
+    const split = 13.5;
+    out.wall.quad(f.at(0, down, 0), f.at(l, down, 0), f.at(l, split, 0), f.at(0, split, 0), grey, [10 + top, down, 10 + top, split]);
+    out.wall.quad(f.at(0, split, 0), f.at(l, split, 0), f.at(l, top, 0), f.at(0, top, 0), white, [10 + top, split, 10 + top, top]);
+    if (l < 7) return;
+    for (let y = split; y < h - 2; y += 4) {
+      out.wall.box(f, 0.5, l - 0.5, y, y + 1.5, 0, 1.3, shade(white, 0.94), 'b');
+      out.trim.quad(f.at(0.6, y + 1.7, 0.04), f.at(l - 0.6, y + 1.7, 0.04), f.at(l - 0.6, y + 2.5, 0.04), f.at(0.6, y + 2.5, 0.04), shade(dark, 0.7));
+    }
+    const count = Math.floor(l / 8);
+    for (let c = 0; c < count; c++) {
+      const u = (c + 0.5) * (l / count) - 1.6;
+      for (const y of [6.5, 9.2]) for (let k = 0; k < 7; k++) out.fine.box(f, u, u + 3.2, y + k * 0.26, y + k * 0.26 + 0.16, 0, 0.1, shade(grey, 0.75), 'blr');
+      if (c % 2 === 0) {
+        // Loading bays stand on the lower ground.
+        const y = down + 0.6;
+        out.trim.quad(f.at(u - 1, y, 0.04), f.at(u + 4.2, y, 0.04), f.at(u + 4.2, y + 4.2, 0.04), f.at(u - 1, y + 4.2, 0.04), [0.03, 0.03, 0.03]);
+        out.trim.box(f, u - 1.3, u + 4.5, y + 4.2, y + 4.7, 0, 1.6, shade(white, 0.8));
+      }
+    }
+  });
+  const sides = 36, at = (k: number, y: number, r: number): V3 => [tower.x + Math.cos((-k / sides) * Math.PI * 2) * r, y, tower.z + Math.sin((-k / sides) * Math.PI * 2) * r];
+  const high = h + 6.5, gold = rgb('#c2a873');
+  for (let k = 0; k < sides; k++) {
+    const band = (y0: number, y1: number, r0: number, r1: number, c: RGB) => out.wall.quad(at(k, y0, r0), at(k + 1, y0, r0), at(k + 1, y1, r1), at(k, y1, r1), c, [10 + high, y0, 10 + high, y1]);
+    band(down, 3.2, tower.r + 0.25, tower.r + 0.25, grey);
+    band(3.2, 3.2, tower.r + 0.25, tower.r, grey);
+    band(3.2, high - 2.8, tower.r, tower.r, white);
+    band(high - 2.8, high - 2.4, tower.r, tower.r + 0.35, gold);
+    band(high - 2.4, high, tower.r + 0.35, tower.r + 0.35, gold);
+    band(high, high, tower.r + 0.35, 0, shade(gold, 0.8));
+  }
+  // Sign mast in front of the tower's right side
+  const f = new Frame([-394, 0, -173.8], [1, 0], [0, 1]), wide = 1.9, blue = rgb('#1d418f'), end = h * 0.98;
+  out.trim.box(f, -wide, wide, down, end, -0.8, 0.8, blue, '');
+  if (mast) {
+    const t = wide * 1.7, long = t * mast.aspect, y = Math.max(3, end - long - 1.5);
+    for (const s of [1, -1]) {
+      const g = new Frame([-394, 0, -173.8], [s, 0], [0, s]), w = 0.82, u = t / 2;
+      out.name.quad(g.at(u, y, w), g.at(u, y + long, w), g.at(-u, y + long, w), g.at(-u, y, w), [1, 1, 1], mast.uv);
+    }
+  }
+  // Roof, plant and the tall net round the sports court
+  const shape = ring.map(([x, z]) => new THREE.Vector2(x, z)), roof: V3[] = [];
+  for (const t of THREE.ShapeUtils.triangulateShape(shape, [])) {
+    const [p, q, r] = t.map((i) => shape[i]!) as [THREE.Vector2, THREE.Vector2, THREE.Vector2];
+    for (const v of (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) >= 0 ? [p, r, q] : [p, q, r]) roof.push([v.x, h, v.y]);
+  }
+  out.wall.triangles(roof, rgb('#aaa59a'));
+  for (let k = 0; k < 9; k++) out.trim.box(new Frame([-372 + (k % 3) * 14, 0, -330 + Math.floor(k / 3) * 22], [1, 0], [0, 1]), 0, 6, h, h + 2.4, 0, 4, rgb('#b9bdbf'), 'u');
+  const [x0, x1, z0, z1] = [-390, -348, -232, -196], net = h + 7;
+  const post = (x: number, z: number) => out.trim.bar([x, h, z], [x, net, z], 0.1, 0.1, 5, steel);
+  for (let x = x0; x <= x1; x += 6) { post(x, z0); post(x, z1); }
+  for (let z = z0 + 6; z < z1; z += 6) { post(x0, z); post(x1, z); }
+  for (const y of [h + 2.3, h + 4.6, net]) for (const [p, q] of [[[x0, z0], [x1, z0]], [[x1, z0], [x1, z1]], [[x1, z1], [x0, z1]], [[x0, z1], [x0, z0]]] as const) out.fine.bar([p[0], y, p[1]], [q[0], y, q[1]], 0.04, 0.04, 4, steel);
 }
 
 function circle(ring: readonly [number, number][]): [number, number, number] {

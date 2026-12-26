@@ -17,7 +17,7 @@ from shapely.prepared import prep
 from shapely.strtree import STRtree
 
 from .mesh import face_up, fill, lift, polygons, prism, quads, walls
-from .roads import MAJOR, Router, build_chains, build_graph, fit_widths, fit_local_streets, lane_count, turn_bans, unsupported_bans
+from .roads import MAJOR, Router, build_chains, build_graph, fit_widths, fit_local_streets, lane_count, turn_bans, road_bans
 from .source import Projection
 from .style import classify, wall_colour
 from .terrain import GRADE, LIFTED, Terrain
@@ -588,6 +588,11 @@ def compile_map(elements: list[dict], config: dict, fixes: dict, merged: dict | 
             if shape.area < original * 0.98:
                 trimmed.append(source)
         height, kind = known.get(source) or building_height(source, tags, original)
+        fix = fixes.get("buildings", {}).get(source, {})
+        if "floors" in fix:
+            height, kind = fix["floors"] * 3.3, "levels"
+        if "height" in fix:
+            height, kind = float(fix["height"]), "corrected"
         height = max(3.0, height)
         heights[kind] += 1
         seeded = random.Random(source + "colour")
@@ -595,6 +600,9 @@ def compile_map(elements: list[dict], config: dict, fixes: dict, merged: dict | 
         land = min((int(i) for i in land_tree.query(c, predicate="intersects")), default=None)
         front = int(front_tree.nearest(c)) if fronts else None
         look = classify(source, tags, original, height, lands[land][0] if land is not None else None, classes[front] if fronts else None, fronts[front].distance(shape) if fronts else math.inf)
+        if "kind" in fix:
+            look = {**look, "kind": fix["kind"]}
+        look = {**look, **{k: fix[k] for k in ("wall", "glass", "facade") if k in fix}}
         color = wall_colour(look)
         key = tiles.key(c.x, c.y)
         base, low = stand(shape, fronts[front] if fronts else None, terrain)
@@ -617,7 +625,8 @@ def compile_map(elements: list[dict], config: dict, fixes: dict, merged: dict | 
         footprints.append((source, tags, shape, height, original, base, low, look))
 
     restrictions = turn_bans(edges, relations)
-    router = Router(edges, restrictions)
+    along, unusable = road_bans(edges, relations)
+    router = Router(edges, restrictions, along)
     routes, paths = {}, {}
     for name, via in fixes.get("routes", {}).items():
         paths[name] = router.through(via)
@@ -644,7 +653,7 @@ def compile_map(elements: list[dict], config: dict, fixes: dict, merged: dict | 
             "roads": {
                 "edges": len(edges), "widthFrom": dict(Counter(e.width_source for e in edges)),
                 "fitted": fitted, "missingLanes": len({e.way for e in edges if "lanes" not in e.tags}),
-                "turnRestrictions": len(restrictions), "turnRestrictionsNotEnforced": unsupported_bans(relations),
+                "turnRestrictions": len(restrictions), "turnRestrictionsAlongRoads": len(along), "turnRestrictionsNotEnforced": unusable,
                 "restrictedAccess": len({e.way for e in edges if not e.drivable}),
             },
             "terrain": terrain.report,

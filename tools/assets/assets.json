@@ -362,6 +362,34 @@
       "license": "CC0-1.0",
       "page": "https://polyhaven.com/a/qwantani_night_puresky",
       "category": "Skies"
+    },
+    "noon": {
+      "asset": "kloofendal_43d_clear_puresky",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloofendal_43d_clear_puresky",
+      "category": "Skies"
+    },
+    "morning": {
+      "asset": "kloofendal_48d_partly_cloudy_puresky",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "category": "Skies"
+    },
+    "overcast": {
+      "asset": "overcast_soil_puresky",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/overcast_soil_puresky",
+      "category": "Skies"
+    },
+    "dusk": {
+      "asset": "qwantani_dusk_2_puresky",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "page": "https://polyhaven.com/a/qwantani_dusk_2_puresky",
+      "category": "Skies"
     }
   }
 }
