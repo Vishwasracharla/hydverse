@@ -122,6 +122,14 @@ def turn_bans(edges, relations):
     return sorted(bans)
 
 
+def unsupported_bans(relations) -> list[int]:
+    """Restrictions that pass along a connecting road, which the router cannot enforce."""
+    return sorted(
+        r["id"] for r in relations
+        if r.get("tags", {}).get("type") == "restriction" and any(m["role"] == "via" and m["type"] == "way" for m in r["members"])
+    )
+
+
 def direction(tags: dict) -> int:
     """1 forward only, -1 backward only, 0 both ways."""
     value = tags.get("oneway")

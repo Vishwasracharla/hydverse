@@ -25,11 +25,11 @@ See GEOGRAPHIC_ACCURACY.md for measured checks and HYDERABAD_DATA_AUDIT.md for a
 
 | | From the source | Estimated |
 |---|---|---|
-| Road position and connections | All 9,825 road pieces, one-way rules and turn bans | None |
+| Road position and connections | All 9,825 road pieces, one-way rules and 10 turn bans. Another 9 bans run along a connecting road and are not enforced | None |
 | Which road passes over which | All crossings. The order at Gachibowli Junction is confirmed by press reports | None |
 | Heights of flyovers and underpasses | None | All 25 decks, set by hand and checked for clearance and slope |
-| Road widths | 869 pieces, nearly all from lane counts, and 133 limited by the measured gap to the opposite side | 8,823 pieces, from road type |
-| Building outlines | 28,811 buildings: 14,861 from OpenStreetMap and 13,950 added from Google and Microsoft. 5,831 were trimmed and 812 left out where estimated road widths overlap them | |
+| Road widths | 869 pieces, nearly all from lane counts, and 133 limited by the measured gap to the opposite side | 8,027 pieces from road type, and 796 local streets narrowed to fit between mapped buildings |
+| Building outlines | 28,854 buildings: 14,904 from OpenStreetMap and 13,950 added from Google and Microsoft. 5,068 were trimmed and 769 left out where estimated road widths overlap them | |
 | Building heights | 235 recorded, and 18,279 read from a 2023 satellite estimate that is too low for tall towers | 10,297, from footprint size |
 | Building looks | Cyber Towers and Raidurg station follow public domain photographs. Their sizes are partly estimated | All others |
 | Metro | Track and five station positions | Height, piers and station halls. 56 spans have no pier |

@@ -16,7 +16,7 @@ from shapely.prepared import prep
 from shapely.strtree import STRtree
 
 from .mesh import face_up, fill, lift, polygons, prism, quads, walls
-from .roads import MAJOR, Router, build_chains, build_graph, fit_widths, fit_local_streets, lane_count, turn_bans
+from .roads import MAJOR, Router, build_chains, build_graph, fit_widths, fit_local_streets, lane_count, turn_bans, unsupported_bans
 from .source import Projection
 
 FLOOR = 3.3
@@ -520,6 +520,7 @@ def compile_map(elements: list[dict], config: dict, fixes: dict, merged: dict | 
             "roads": {
                 "edges": len(edges), "widthFrom": dict(Counter(e.width_source for e in edges)),
                 "fitted": fitted, "missingLanes": len({e.way for e in edges if "lanes" not in e.tags}),
+                "turnRestrictions": len(restrictions), "turnRestrictionsNotEnforced": unsupported_bans(relations),
                 "restrictedAccess": len({e.way for e in edges if not e.drivable}),
             },
             "metro": {"piers": len(metro["piers"]), "spansWithoutPier": metro["gaps"], "stations": len(metro["stations"])} if metro else None,

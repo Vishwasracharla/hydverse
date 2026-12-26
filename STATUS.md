@@ -11,7 +11,7 @@ M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but
 | M4 Voice | Automated checks pass on 2026-12-26 with a test tone on one laptop. Headphone test between two people and networks pending | Session 5 below |
 | M5 Pilot | Deployment rehearsed and load measured on one laptop on 2026-12-26. Nothing is online. Hosting approval and five pairs pending | Session 6 below |
 | Visual overhaul | Prototype around the bridge built on 2026-12-26. Owner review, full benchmark and browser tests pending | VISUAL_OVERHAUL.md |
-| Digital twin | Data audit, merged buildings and the Cyber Towers to Raidurg corridor built on 2026-12-26. Owner review pending | Session 9 below, HYDERABAD_DATA_AUDIT.md, GEOGRAPHIC_ACCURACY.md, BENCHMARKS.md |
+| Digital twin | Refined in session 10. Data audit, merged buildings and the Cyber Towers to Raidurg corridor built on 2026-12-26. Owner review pending | Session 9 below, HYDERABAD_DATA_AUDIT.md, GEOGRAPHIC_ACCURACY.md, BENCHMARKS.md |
 | M6 City | Stage 1, HITEC City, and stage 2, Gachibowli and the Financial District, pass automated checks on 2026-12-26. Recognition test pending. Later areas in COVERAGE.md | Sessions 7 and 8 below |
 
 ## Next action
@@ -374,3 +374,27 @@ Memory was 281 to 293 MB. Nobody was disconnected.
 **Limits:** flat ground. Only four of the eight drives are inside the map. Facades are generated. The game was not tested on battery or by a person who knows the area.
 
 **Repeat the regional work:** the commands are in README.md under Map.
+
+## Session 10: 2026-12-26, building and street refinements
+
+**Changed:** open courtyards with inner walls, blinds and depth in windows, a glazing pattern for distant offices, shopfronts only on walls facing a street, local streets narrowed to fit between mapped buildings, lane counts from the map used for markings.
+
+**Corrected during review:** lanes are not painted thinner than 2.7 m where a road was narrowed. Shop walls away from the street were blank and now have windows. Nine turn bans that run along a connecting road were never enforced, and the map report now lists them.
+
+| Check | Result |
+|---|---|
+| Map build | All checks pass, hash c79dce897dd0, 785,711 triangles |
+| Buildings, before and after | 28,811 and 28,854. 43 restored, none newly removed, 5,831 and 5,068 trimmed |
+| Road widths | 796 pieces (35.3 km) narrowed, by 1.46 m at the median, narrowest 3.38 m. Route lengths unchanged |
+| pnpm map:test | 20 pass |
+| Unit tests | protocol 18, web 16, voice 5, server 30 pass. Simulation 44: one timed out in the parallel run and passed alone |
+| Simulated laps | Bridge loop in both vehicles, HITEC City, Financial District and four test drives pass |
+| pnpm test:e2e | 19 pass in the last full run. Earlier full runs had one or two multiplayer timeouts, first on battery, then on mains. The previous version timed out once as well |
+| pnpm test:voice | 2 pass |
+| Benchmark, corridor | Medium, standard length: median 60 FPS, slowest 150 ms, same as before |
+
+**Unexplained:** in later short benchmark runs a single freeze of about 10 seconds appeared, in all four runs of the previous version and in two of four High runs of this one. Other game windows were open in Chrome. The cause is not known.
+
+**Limits:** flat ground and generated facades. Narrowed widths are estimates from building positions. Before and after pictures are in artifacts/visual/patch-before and patch-after, which are not in the repository.
+
+**Next exact task:** find the cause of the freeze, then ground slopes.

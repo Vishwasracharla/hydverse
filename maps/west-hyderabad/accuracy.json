@@ -136,7 +136,8 @@
   "widthFrom": {
    "separation": 133,
    "lanes": 866,
-   "class": 8823,
+   "class": 8027,
+   "frontage-estimate": 796,
    "width": 3
   },
   "narrowedToFitTheirPair": 33,
@@ -146,18 +147,18 @@
   }
  },
  "buildings": {
-  "total": 28811,
+  "total": 28854,
   "heightFrom": {
-   "satellite": 18268,
+   "satellite": 18291,
    "levels": 222,
-   "estimated": 10297,
+   "estimated": 10317,
    "height": 13,
    "satellite-min": 11
   },
   "addedBeyondOpenStreetMap": 13950,
   "addedButOverlapping": 24,
-  "cutBackFromRoads": 5831,
-  "leftOutBecauseOnARoad": 812,
+  "cutBackFromRoads": 5068,
+  "leftOutBecauseOnARoad": 769,
   "stillTouchingARoad": 0
  }
 }
