@@ -4,7 +4,7 @@ Laptop: Intel Core i5-1135G7, Iris Xe graphics, 32 GB, Chrome 154, 1366×768, ma
 
 ## The ten-second freeze
 
-**Cause:** the first frame made about 70 graphics programs one after another, which held the page for about 8.3 seconds. **Fix:** they are prepared behind the loading screen (branch `feature/terrain`, commit 365d515). It did not come back in the eight "after" benchmark runs kept in `artifacts/bench/`; the slowest frame in any of them was 0.2 seconds.
+**Cause:** the first frame made about 70 graphics programs one after another, which held the page for about 8.3 seconds. **Fix:** they are prepared behind the loading screen (branch `feature/terrain`, commit 365d515). It did not come back in the nine "after" benchmark runs kept in `artifacts/bench/`; the slowest frame in any of them was 0.2 seconds.
 
 ## Before and after
 
@@ -21,6 +21,7 @@ Laptop: Intel Core i5-1135G7, Iris Xe graphics, 32 GB, Chrome 154, 1366×768, ma
 | High | after, lightened | 30 s, twice | 60, 60 | 33, 33 ms | 167, 100 ms | 1, 0 |
 | Medium, normal traffic (30 vehicles) | after | 30 s | 60 | 33 ms | 34 ms | 0 |
 | Medium, in Jubilee Hills | after | 30 s | 60 | 33 ms | 50 ms | 0 |
+| Medium, night with street lamps | after | 30 s | 60 | 33 ms | 67 ms | 0 |
 
 High drew too much at first. Its shadows, detailed trees, grass, people and finished buildings now reach less far. There is no Ultra preset.
 

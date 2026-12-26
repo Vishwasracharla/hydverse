@@ -4,6 +4,7 @@ Measured on the owner's laptop with `pnpm bench`, newest first. Target: a steady
 
 | Finished (UTC) | Build | Quality | Drawn at | Length | Median FPS | 95% of frames within | Slowest frame | Over 100 ms | Most triangles | Most draw calls |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-26 21:04 | bfec44d-dirty | medium | 1280x573 | 30 s | 60 | 33 ms | 67 ms | 0 | 4,300,742 | 629 |
 | 2026-12-26 19:52 | 4f9135d-dirty | high | 1366x612 | 30 s | 60 | 33 ms | 100 ms | 0 | 5,849,364 | 1000 |
 | 2026-12-26 19:51 | 4f9135d-dirty | high | 1366x612 | 30 s | 60 | 33 ms | 167 ms | 1 | 5,902,731 | 999 |
 | 2026-12-26 19:50 | 4f9135d | medium | 1280x573 | 30 s | 60 | 33 ms | 34 ms | 0 | 4,326,908 | 858 |

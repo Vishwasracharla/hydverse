@@ -21,7 +21,7 @@ Read this first to continue. The branch is `feature/overnight-realism-v2`, stack
 | 14 Street life | Mostly done. No moving buses, tankers or transformers |
 | 15 People | Walking, riding, idle and talking. Eight looks to choose from. No clothing choices, no enter and exit movements |
 | 16 Traffic | Solo only. Cars, autos and bikes keep left and keep their distance. They ignore signals and never turn round. People never cross roads |
-| 17 Graphics | Partly. No ambient occlusion, reflection probes or lamp light on the road |
+| 17 Graphics | Partly. Street lamps light the road. No ambient occlusion or reflection probes |
 | 18 Weather and time | Done, without puddles or lake ripples in rain |
 | 19 Vehicles | Horn, solid trees and street objects done. Handling unchanged. Bridge lamps are not solid |
 | 20 Sound | Built, never listened to by a person |
@@ -40,7 +40,7 @@ Read this first to continue. The branch is `feature/overnight-realism-v2`, stack
 
 1. Owner's comments from playing.
 2. Traffic that obeys signals, then people who cross.
-3. Lamp light on roads at night, and trees for KBR National Park.
+3. Trees for KBR National Park.
 4. Heights for the southern flyovers, then the southern neighbourhoods.
 5. Cyber Gateway, then Mindspace, from photographs.
 6. A smaller map download. The compiled map is 366 MB.

@@ -43,6 +43,7 @@ class Zone {
   private readonly near: { mesh: THREE.Object3D; x: number; z: number; to: number }[] = [];
   private readonly waiting: (() => void)[] = [];
   private pools: THREE.InstancedMesh | null = null;
+  private halos: THREE.Points | null = null;
   private name: THREE.MeshStandardMaterial | null = null;
   private readonly own: Own = (x) => {
     this.owned.push(x);
@@ -138,16 +139,17 @@ class Zone {
     c.width = c.height = 128;
     const g = c.getContext('2d')!;
     const r = g.createRadialGradient(64, 64, 2, 64, 64, 64);
-    r.addColorStop(0, 'rgba(255,205,140,0.85)');
-    r.addColorStop(0.35, 'rgba(255,190,120,0.36)');
+    r.addColorStop(0, 'rgba(255,214,160,0.8)');
+    r.addColorStop(0.25, 'rgba(255,206,148,0.56)');
+    r.addColorStop(0.55, 'rgba(255,198,136,0.2)');
     r.addColorStop(1, 'rgba(255,180,110,0)');
     g.fillStyle = r;
     g.fillRect(0, 0, 128, 128);
     const map = own(new THREE.CanvasTexture(c));
     map.colorSpace = THREE.SRGBColorSpace;
     const pools = new THREE.InstancedMesh(
-      own(new THREE.PlaneGeometry(19, 19).rotateX(-Math.PI / 2)),
-      own(new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 })),
+      own(new THREE.PlaneGeometry(34, 34).rotateX(-Math.PI / 2)),
+      own(new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.62, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 })),
       lampList.length,
     );
     const at = new THREE.Object3D();
@@ -160,6 +162,14 @@ class Zone {
       at.updateMatrix();
       pools.setMatrixAt(i, at.matrix);
     });
+    // A soft halo at each lamp head
+    const heads = new Float32Array(lampList.length * 3);
+    lampList.forEach(([x, y, z, t, k], i) => heads.set([x + Math.sin(t) * 2.2 * k, y + 8.8 * k, z + Math.cos(t) * 2.2 * k], i * 3));
+    const halo = own(new THREE.BufferGeometry());
+    halo.setAttribute('position', new THREE.BufferAttribute(heads, 3));
+    this.halos = new THREE.Points(halo, own(new THREE.PointsMaterial({ map, size: 2.6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })));
+    this.halos.visible = false;
+    this.root.add(this.halos);
     pools.visible = false;
     pools.renderOrder = 2;
     this.root.add(pools);
@@ -169,6 +179,7 @@ class Zone {
   setNight(level: number): void {
     this.night = level;
     if (this.pools) this.pools.visible = level > 0.2;
+    if (this.halos) this.halos.visible = level > 0.2;
     if (this.name) this.name.emissiveIntensity = 0.06 + level * 0.75;
   }
 

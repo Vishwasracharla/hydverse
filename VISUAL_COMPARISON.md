@@ -19,4 +19,4 @@
 - Trees are the same few models, and their leaves look flat close up.
 - Repair patches on the road are plain rectangles.
 - The red car's low roof does not fit a grown person, so nobody is drawn inside it.
-- Street lamps do not light the road beneath them.
+- Street lamps light the ground beneath them, but not cars, people or walls.
