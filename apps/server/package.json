@@ -9,7 +9,9 @@
     "typecheck": "tsc -p .",
     "test": "vitest run",
     "start:lan": "tsx src/main.ts --lan",
-    "test:voice": "vitest run --config vitest.voice.config.ts"
+    "test:voice": "vitest run --config vitest.voice.config.ts",
+    "load:drive": "tsx load/drive.ts",
+    "load:voice": "tsx load/voice.ts"
   },
   "dependencies": {
     "@colyseus/core": "0.18.30",

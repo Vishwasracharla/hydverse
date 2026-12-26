@@ -7,6 +7,8 @@ const root = new URL('../', import.meta.url);
 
 /** Short commit, for people. */
 export function buildId() {
+  // Set in container images, which have no git history.
+  if (process.env.BUILD_ID) return process.env.BUILD_ID;
   try {
     const git = (...args) => execFileSync('git', args, { encoding: 'utf8', cwd: fileURLToPath(root) }).trim();
     return git('rev-parse', '--short', 'HEAD') + (git('status', '--porcelain') ? '-dirty' : '');

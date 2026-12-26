@@ -27,6 +27,22 @@ export class RoadIndex {
     }
   }
 
+  /** Closest point on any road within reach, whatever its height. For choosing places on a flat map. */
+  snap(x: number, z: number, reach: number): { x: number; y: number; z: number; name: string | null } | null {
+    let best: { x: number; y: number; z: number; name: string | null } | null = null;
+    let least = reach;
+    for (const { edge, i } of new Set([...this.cells.values()].flat())) {
+      const [ax, ay, az] = edge.points[i]!;
+      const [bx, by, bz] = edge.points[i + 1]!;
+      const [dx, dz] = [bx - ax, bz - az];
+      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      const at = { x: ax + dx * t, y: ay + (by - ay) * t, z: az + dz * t };
+      const d = Math.hypot(x - at.x, z - at.z);
+      if (d < least) [least, best] = [d, { ...at, name: edge.name ?? null }];
+    }
+    return best;
+  }
+
   nearest(x: number, y: number, z: number): RoadHit | null {
     let best: RoadHit | null = null;
     let bestOutside = Infinity;

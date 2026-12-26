@@ -2,11 +2,11 @@ import { Client, type Room } from '@colyseus/sdk';
 import { NetSession, PROTOCOL_VERSION, ROOM_NAME, type JoinRequest, type RosterEntry, type Snapshot, type Welcome } from '@hydverse/protocol';
 import { FixedStepper, GameSim, IDLE, type PlayerInput } from '@hydverse/sim';
 import { loadServerMap } from '../../src/map';
-import { startServer, type RunningServer } from '../../src/server';
+import { startServer, type RunningServer, type ServerOptions } from '../../src/server';
 
 export const map = loadServerMap();
 export const SIM = 'test-sim';
-export const boot = (patch: { inviteMinutes?: number; reconnectSeconds?: number; maxRooms?: number } = {}): Promise<RunningServer> =>
+export const boot = (patch: Partial<ServerOptions> = {}): Promise<RunningServer> =>
   startServer({ host: '127.0.0.1', port: 0, map, build: 'test', simHash: SIM, maxRooms: 20, inviteMinutes: 60, reconnectSeconds: 1.5, ...patch });
 
 export const request = (name: string, patch: Partial<JoinRequest> = {}): JoinRequest =>

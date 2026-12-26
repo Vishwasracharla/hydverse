@@ -60,7 +60,9 @@ function Enter({ busy, invited, onEnter }: Props) {
           {busy ? 'Connecting…' : 'Create a private room'}
         </button>
       </p>
-      <p className="detail">Up to 8 people. Only people with the link can join.</p>
+      <p className="detail">
+        Up to 8 people. Only people with the link can join. <a href="/privacy.html" target="_blank" rel="noreferrer">What this game stores</a>
+      </p>
     </>
   );
 }
@@ -162,9 +164,18 @@ function InRoom({ online, build, talkKey, onLeave }: Props & { online: OnlineRoo
           <li key={r.id}>
             <span>{r.name}{r.id === welcome.id && ' (you)'}{r.host && ' · host'}{r.away && ' · reconnecting'}</span>
             {online.voice && r.id !== welcome.id && !r.away && <Person person={r} voice={online.voice} />}
+            {online.isHost && r.id !== welcome.id && !r.away && (
+              <button type="button" aria-label={`Remove ${r.name}`} onClick={() => online.kick(r.id)}>Remove from room</button>
+            )}
           </li>
         ))}
       </ul>
+      {online.isHost ? (
+        <label className="check">
+          <input type="checkbox" checked={online.state.open} onChange={(e) => online.setOpen(e.target.checked)} />
+          Let new people join with the link. Removing someone turns this off.
+        </label>
+      ) : !online.state.open && <p className="detail">The host has closed this room to new people.</p>}
       <p className="detail">Game {build} · server {welcome.build}</p>
       <p className="actions"><button type="button" onClick={onLeave}>Leave room</button></p>
     </>

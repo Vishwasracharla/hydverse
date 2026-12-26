@@ -50,4 +50,6 @@ export interface VoiceStart {
   routerRtpCapabilities: unknown;
   send: TransportOffer;
   recv: TransportOffer;
+  /** Relays for networks that block direct connections. Passwords stop working after a while. */
+  iceServers: { urls: string[]; username: string; credential: string }[];
 }

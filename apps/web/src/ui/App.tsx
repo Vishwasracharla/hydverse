@@ -9,6 +9,7 @@ import { parseUrl, type GraphicsSettings } from '../game/settings';
 import { SyntheticScene } from '../game/syntheticScene';
 import type { World } from '../game/world';
 import { Friends } from './Friends';
+import { RideChip } from './RideChip';
 import { VoiceChip } from './VoiceChip';
 import { MapCanvas } from './MapCanvas';
 import { Settings, Stat } from './Settings';
@@ -203,10 +204,11 @@ export function App() {
       {hud?.loading && !online?.reconnecting && <p className="chip progress" role="status">Loading road…</p>}
       {(hud?.notice ?? hud?.prompt) && <p className="chip prompt" role="status">{hud?.notice ?? hud?.prompt}</p>}
 
+      {online?.state.ride && <RideChip online={online} view={mapView} />}
       {online && panel !== 'map' && <VoiceChip online={online} talkKey={keyLabel(bindings.talk)} />}
 
       <div className="bottom-left">
-        {world && panel !== 'map' && <MapCanvas world={world} view={mapView} full={false} />}
+        {world && panel !== 'map' && <MapCanvas world={world} view={mapView} full={false} ride={online?.state.ride} />}
         <p className="chip speed"><strong data-testid="speed">{(hud?.speedKmh ?? 0).toFixed(0)}</strong> km/h</p>
         <p className="chip keys">
           {move} move · {keyLabel(bindings.space)} {hud?.mode === 'foot' ? 'jump' : 'handbrake'} · {keyLabel(bindings.recover)} return to road · {keyLabel(bindings.map)} map
@@ -215,14 +217,22 @@ export function App() {
       {world?.id === 'hyd-bridge' && (
         <p className="credit">
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
-          {' · Heights and building facades are estimated'}
+          {' · Heights and building facades are estimated · '}
+          <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy and credits</a>
         </p>
       )}
 
       {world && panel === 'map' && (
         <div className="map-panel">
-          <MapCanvas world={world} view={mapView} full />
-          <p>M meeting point · C car · B motorbike ·{online && ' blue: friends ·'} orange squares: the map ends here · {keyLabel(bindings.map)} closes the map</p>
+          <MapCanvas world={world} view={mapView} full ride={online?.state.ride} onPick={online?.isHost ? (at) => online.setRide(at) : undefined} />
+          {online?.isHost && (
+            <p className="actions">
+              <span>Click a road to choose where everyone rides next.</span>
+              {world.meetingPoint && <button type="button" onClick={() => online.setRide(world.meetingPoint)}>Ride to {world.meetingPoint.name}</button>}
+              {online.state.ride && <button type="button" onClick={() => online.setRide(null)}>End ride</button>}
+            </p>
+          )}
+          <p>M meeting point · C car · B motorbike ·{online && ' blue: friends · D next stop ·'} orange squares: the map ends here · {keyLabel(bindings.map)} closes the map</p>
         </div>
       )}
       {panel === 'settings' && (

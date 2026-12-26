@@ -1,0 +1,80 @@
+# Runs on one Linux server. Copy settings.example to .env in this folder and fill it in first.
+# Only Caddy, voice and the relay accept outside traffic.
+name: hydverse
+services:
+  game:
+    image: hydverse:${RELEASE:?Set RELEASE to the version to run}
+    network_mode: host
+    environment:
+      HYDVERSE_MODE: staging
+      PUBLIC_URL: https://${DOMAIN:?}${HTTPS_SUFFIX:-}
+      PUBLIC_ADDRESS: ${PUBLIC_ADDRESS:?}
+      TURN_SECRET: ${TURN_SECRET:?}
+      PORT: ${PORT:-2567}
+      VOICE_PORT: ${VOICE_PORT:-2568}
+      TURN_PORT: ${TURN_PORT:-3478}
+      TURN_ADDRESS: ${TURN_ADDRESS:-}
+      MAX_ROOMS: ${MAX_ROOMS:-3}
+      MAX_PLAYERS: ${MAX_PLAYERS:-20}
+    volumes: [reports:/reports]
+    restart: unless-stopped
+    # Longer than the 20 second warning to players.
+    stop_grace_period: 40s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: &logs
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  web:
+    image: caddy:2.11.9-alpine
+    network_mode: host
+    environment:
+      DOMAIN: ${DOMAIN:?}
+      PORT: ${PORT:-2567}
+      HTTP_PORT: ${HTTP_PORT:-80}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    restart: unless-stopped
+    logging: *logs
+
+  relay:
+    image: coturn/coturn:4.19.2-r0
+    # It refuses to relay to its own address, so it gets one apart from the voice port. Relay ports stay internal.
+    network_mode: bridge
+    ports:
+      - "${TURN_PORT:-3478}:3478/udp"
+      - "${TURN_PORT:-3478}:3478/tcp"
+    # Relays only to the voice server's address, so it cannot be used to reach anything else.
+    command:
+      - -n
+      # Its log would list visitor addresses. Start-up errors still show.
+      - --log-file=/dev/null
+      - --listening-port=3478
+      - --realm=${DOMAIN:?}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:?}
+      - --fingerprint
+      - --no-tls
+      - --no-multicast-peers
+      - --denied-peer-ip=0.0.0.0-255.255.255.255
+      - --denied-peer-ip=::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      - --allowed-peer-ip=${PUBLIC_ADDRESS:?}
+      - --user-quota=8
+      - --total-quota=80
+    restart: unless-stopped
+    logging: *logs
+
+volumes:
+  reports:
+  certificates:

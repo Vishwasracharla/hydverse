@@ -18,7 +18,10 @@
     "test": "pnpm -r --parallel test",
     "test:laps": "pnpm --filter @hydverse/sim test:laps",
     "test:voice": "pnpm build && pnpm --filter @hydverse/server test:voice",
+    "load:drive": "pnpm --filter @hydverse/server load:drive",
+    "load:voice": "pnpm --filter @hydverse/server load:voice",
     "test:e2e": "pnpm --filter @hydverse/web test:e2e",
+    "rehearse": "node apps/web/scripts/rehearse.mjs",
     "bench": "pnpm --filter @hydverse/web bench"
   }
 }

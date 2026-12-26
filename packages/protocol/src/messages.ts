@@ -12,6 +12,8 @@ export const NAME_LENGTH = 20;
 
 /** Server refusals. Codes are sent to the client with a readable message. */
 export const REFUSED = { version: 4501, invite: 4502, busy: 4503 } as const;
+/** Close codes that end a visit for good */
+export const CLOSED = { rubbish: 4400, removed: 4401, restart: 4001 } as const;
 
 export interface JoinRequest {
   name: string;
@@ -75,7 +77,25 @@ export interface RosterEntry {
   away: boolean;
 }
 
-export interface Welcome {
+/** Where the host wants everyone to meet next */
+export interface Ride {
+  x: number;
+  y: number;
+  z: number;
+  name: string;
+  /** Everyone who has reached it */
+  arrived: string[];
+}
+export const ARRIVE_METRES = 20;
+
+/** Host choices, sent whenever they change */
+export interface RoomState {
+  /** False when new people cannot join, even with the code */
+  open: boolean;
+  ride: Ride | null;
+}
+
+export interface Welcome extends RoomState {
   id: string;
   code: string;
   expiresAt: number;

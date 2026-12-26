@@ -9,7 +9,7 @@ import type { Capabilities } from './capabilities';
 import { summarize } from './frameStats';
 import { Input, keyLabel, type Bindings } from './input';
 import {
-  createAvatar, createNameTag, createVehicleModel, disposeModel, disposeNameTag, type AvatarModel, type VehicleModel,
+  createAvatar, createBeacon, createNameTag, createVehicleModel, disposeModel, disposeNameTag, type AvatarModel, type VehicleModel,
 } from './models';
 import type { OnlineRoom } from './online';
 import { internalSize, type BenchPlan, type GraphicsSettings } from './settings';
@@ -108,6 +108,7 @@ export class Game {
   private readonly actors: { vehicle: Vehicle; model: VehicleModel; track: Track; spin: number }[];
   private readonly figures = new Map<string, Figure>();
   private readonly shown = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'foot' as CameraTarget['mode'] };
+  private readonly beacon = createBeacon();
   private bench: BenchmarkRun | null = null;
   private lastFrameMs: number | null = null;
   private lastHudMs = 0;
@@ -141,7 +142,7 @@ export class Game {
     this.scene.add(new THREE.HemisphereLight('#e8f3ff', '#8c8465', 2.2));
     const sun = new THREE.DirectionalLight('#fff1d6', 2);
     sun.position.set(0.6, 1, 0.4);
-    this.scene.add(sun, world.root);
+    this.scene.add(sun, world.root, this.beacon);
 
     this.driver = new RouteDriver(world.route, true);
     if (online) {
@@ -159,7 +160,11 @@ export class Game {
 
     this.input = new Input(canvas, {
       look: (dx, dy) => this.bench || this.follow.look(dx, dy),
-      map: () => events.onMap(),
+      map: () => {
+        // The host picks destinations with the cursor.
+        if (online?.isHost) this.input.freeCursor();
+        events.onMap();
+      },
       menu: () => events.onMenu(),
       talk: (down) => this.talk(down),
     });
@@ -294,6 +299,7 @@ export class Game {
     this.world.dispose();
     for (const a of this.actors) disposeModel(a.model.root);
     for (const f of this.figures.values()) this.removeFigure(f);
+    disposeModel(this.beacon);
     this.sim.dispose();
     this.renderer.dispose();
   }
@@ -440,6 +446,9 @@ export class Game {
     this.online?.voice?.update(
       this.figures.get(this.player.id)!.track.shown.p, this.follow.yaw, new Map([...this.figures].map(([id, f]) => [id, f.track.shown.p])),
     );
+    const ride = this.online?.state.ride;
+    this.beacon.visible = !!ride;
+    if (ride) this.beacon.position.set(ride.x, ride.y, ride.z);
     const v = mine?.body.linvel() ?? { x: 0, z: 0 };
     const activeChunks = this.world.update(shown.x, shown.z, v.x, v.z, this.settings.drawDistance);
     this.renderer.render(this.scene, this.follow.camera);

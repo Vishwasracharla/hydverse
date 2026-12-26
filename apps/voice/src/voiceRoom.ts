@@ -50,6 +50,7 @@ export class VoiceRoom {
     private readonly router: Router,
     private readonly server: WebRtcServer,
     private readonly onReport: (by: string, about: string, reason: string) => void,
+    private readonly relays: () => VoiceStart['iceServers'] = () => [],
   ) {
     this.watchdog = setInterval(() => {
       if (performance.now() - this.updatedAt > STALE_MS) this.hearing.update(new Map());
@@ -135,6 +136,12 @@ export class VoiceRoom {
     };
   }
 
+  /** Audio bytes sent to listeners so far, including packet headers. */
+  async bytesSent(): Promise<number> {
+    const stats = await Promise.all([...this.members.values()].map((m) => m.transports?.recv.getStats()));
+    return stats.reduce((sum, all) => sum + (all ?? []).reduce((n, s) => n + ('bytesSent' in s ? s.bytesSent : 0), 0), 0);
+  }
+
   private async handle(m: Member, r: Record<string, unknown>): Promise<unknown> {
     switch (r.op) {
       case 'start':
@@ -203,7 +210,7 @@ export class VoiceRoom {
     await send.setMaxIncomingBitrate(100_000);
     const offer = (t: WebRtcTransport): TransportOffer =>
       ({ id: t.id, iceParameters: t.iceParameters, iceCandidates: t.iceCandidates, dtlsParameters: t.dtlsParameters });
-    return { routerRtpCapabilities: this.router.rtpCapabilities, send: offer(send), recv: offer(recv) };
+    return { routerRtpCapabilities: this.router.rtpCapabilities, send: offer(send), recv: offer(recv), iceServers: this.relays() };
   }
 
   private async produce(m: Member, rtpParameters: unknown): Promise<string> {

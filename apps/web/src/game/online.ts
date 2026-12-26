@@ -1,6 +1,6 @@
 import { Client, type Room } from '@colyseus/sdk';
 import {
-  NetSession, PROTOCOL_VERSION, ROOM_NAME, type JoinRequest, type RosterEntry, type Snapshot, type VoiceMessage, type Welcome,
+  CLOSED, NetSession, PROTOCOL_VERSION, ROOM_NAME, type JoinRequest, type RoomState, type RosterEntry, type Snapshot, type VoiceMessage, type Welcome,
 } from '@hydverse/protocol';
 import type { GameSim, RoutePoint } from '@hydverse/sim';
 import { Voice } from './voice';
@@ -24,17 +24,25 @@ export function savedRoom(): string | null {
   }
 }
 
+const ENDINGS: Record<number, string> = {
+  [CLOSED.removed]: 'The host removed you from the room.',
+  [CLOSED.rubbish]: 'The server closed your connection because it could not understand your game. Refresh the page and join again.',
+  [CLOSED.restart]: 'The server restarted, so the room closed. Create a new one to keep playing.',
+};
+
 function explain(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   // 522 is the room server's own answer. A missing server can also say "not found".
   if ((error as { code?: number } | null)?.code === 522) return 'No open room has that code. Check it, or ask your friend for a new link.';
   if (/locked|already full/i.test(text)) return 'That room is full.';
-  if (/refresh|expired|server is full/i.test(text)) return text;
+  if (/refresh|expired|server is full|restarting|closed this room|too many/i.test(text)) return text;
   return 'Could not reach the game server. Check that it is running, then try again.';
 }
 
 export class OnlineRoom {
   roster: RosterEntry[];
+  /** Host choices */
+  state: RoomState;
   reconnecting = false;
   notice: { text: string; until: number } | null = null;
   /** Called when the roster or connection changes. */
@@ -42,12 +50,13 @@ export class OnlineRoom {
   /** Called once when the room is gone for good. */
   onEnd = (_reason: string) => {};
   /** Null when the server has no voice */
-  readonly voice: Voice | null;
+  voice: Voice | null;
   private net: NetSession | null = null;
   private latest: Snapshot;
 
   private constructor(private readonly room: Room, readonly welcome: Welcome, first: Snapshot) {
     this.roster = welcome.roster;
+    this.state = welcome;
     this.latest = first;
     this.voice = welcome.voice
       ? new Voice((message) => {
@@ -91,7 +100,11 @@ export class OnlineRoom {
         else if (welcome) welcome.roster = r;
       });
       room.onMessage('notice', (text: string) => {
-        if (online) online.notice = { text, until: performance.now() + 3000 };
+        if (online) online.notice = { text, until: performance.now() + 5000 };
+      });
+      room.onMessage('state', (s: RoomState) => {
+        if (online) online.setState(s);
+        else if (welcome) Object.assign(welcome, s);
       });
       room.onMessage('voice', (m: VoiceMessage) => online?.voice?.receive(m));
       room.onMessage('snap', (s: Snapshot) => {
@@ -110,9 +123,9 @@ export class OnlineRoom {
       room.onLeave((code) => {
         clearTimeout(timer);
         sessionStorage.removeItem(TOKEN_KEY);
-        online?.voice?.dispose();
+        online?.stop();
         if (!online) reject(new Error(explain('')));
-        else if (code !== 4000) online.onEnd('You lost the connection to the room. Join again with the same link while it is still open.');
+        else if (code !== 4000) online.onEnd(ENDINGS[code] ?? 'You lost the connection to the room. Join again with the same link while it is still open.');
       });
       room.send('ready');
     });
@@ -136,10 +149,30 @@ export class OnlineRoom {
     return net;
   }
 
+  get isHost(): boolean {
+    return this.roster.find((r) => r.id === this.welcome.id)?.host ?? false;
+  }
+  /** Host requests. The server ignores them from anyone else. */
+  kick(id: string): void {
+    this.room.send('kick', id);
+  }
+  setOpen(open: boolean): void {
+    this.room.send('open', open);
+  }
+  setRide(to: { x: number; z: number } | null): void {
+    this.room.send('ride', to);
+  }
+
   leave(): void {
     sessionStorage.removeItem(TOKEN_KEY);
-    this.voice?.dispose();
+    this.stop();
     void this.room.leave().catch(() => {});
+  }
+  /** Runs once on leaving and again when the connection closes. Messages can still arrive in between, after the physics world is gone. */
+  private stop(): void {
+    this.voice?.dispose();
+    this.voice = null;
+    this.net = null;
   }
   /** For tests: loses the connection as a network fault would. */
   drop(): void {
@@ -153,6 +186,7 @@ export class OnlineRoom {
     this.net?.resume(w);
     this.remember();
     this.setReconnecting(false);
+    this.state = w;
     this.setRoster(w.roster);
     void this.voice?.start();
   }
@@ -162,6 +196,10 @@ export class OnlineRoom {
   }
   private setRoster(roster: RosterEntry[]): void {
     this.roster = roster;
+    this.onChange();
+  }
+  private setState(state: RoomState): void {
+    this.state = state;
     this.onChange();
   }
   private setReconnecting(on: boolean): void {

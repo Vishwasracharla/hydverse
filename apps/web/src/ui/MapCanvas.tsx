@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { Ride } from '@hydverse/protocol';
 import type { MapView } from '../game/game';
 import type { World } from '../game/world';
 
@@ -56,8 +57,12 @@ function marker(g: CanvasRenderingContext2D, x: number, y: number, label: string
 }
 
 /** mini shows 440 m around the player. full shows the whole district. */
-export function MapCanvas({ world, view, full }: { world: World; view: () => MapView | null; full: boolean }) {
+export function MapCanvas({ world, view, full, ride = null, onPick }: {
+  world: World; view: () => MapView | null; full: boolean; ride?: Ride | null; onPick?: (at: { x: number; z: number }) => void;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const stop = useRef(ride);
+  stop.current = ride;
   useEffect(() => {
     const canvas = ref.current!;
     const base = drawBase(world);
@@ -86,6 +91,7 @@ export function MapCanvas({ world, view, full }: { world: World; view: () => Map
         marker(g, Math.min(w - 10, Math.max(10, px)), Math.min(h - 10, Math.max(10, py)), label, color);
       };
       if (world.meetingPoint) pin(world.meetingPoint.x, world.meetingPoint.z, 'M', '#f0a04b');
+      if (stop.current) pin(stop.current.x, stop.current.z, 'D', '#f07a4b');
       for (const v of now.vehicles) if (!v.mine) pin(v.x, v.z, v.kind === 'car' ? 'C' : 'B', '#e9e4d6');
       for (const f of now.friends) pin(f.x, f.z, f.initial, '#7cc4f5');
       const [px, py] = at(now.x, now.z);
@@ -109,5 +115,11 @@ export function MapCanvas({ world, view, full }: { world: World; view: () => Map
     const timer = setInterval(draw, full ? 200 : 66);
     return () => clearInterval(timer);
   }, [world, view, full]);
-  return <canvas ref={ref} className={full ? 'map-full' : 'map-mini'} aria-label={full ? 'District map, north up' : 'Minimap, north up'} />;
+  const pick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const { minX, maxX, minZ, maxZ } = world.provider.bounds;
+    const { clientWidth: w, clientHeight: h } = e.currentTarget;
+    const scale = Math.min(w / (maxX - minX), h / (maxZ - minZ));
+    onPick!({ x: (minX + maxX) / 2 + (e.nativeEvent.offsetX - w / 2) / scale, z: (minZ + maxZ) / 2 + (e.nativeEvent.offsetY - h / 2) / scale });
+  };
+  return <canvas ref={ref} onClick={onPick && pick} className={`${full ? 'map-full' : 'map-mini'}${onPick ? ' pickable' : ''}`} aria-label={full ? 'District map, north up' : 'Minimap, north up'} />;
 }

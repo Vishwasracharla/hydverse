@@ -123,6 +123,16 @@ export function createAvatar(shirtColor = '#f0c04b'): AvatarModel {
   };
 }
 
+/** A tall column of light over the next stop, visible over buildings. */
+export function createBeacon(): THREE.Mesh {
+  const beacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.6, 1.6, 90, 12, 1, true).translate(0, 45, 0),
+    new THREE.MeshBasicMaterial({ color: '#f0a04b', transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, fog: false }),
+  );
+  beacon.visible = false;
+  return beacon;
+}
+
 /** A name that stays the same size on screen, so friends can be found from far away. */
 export function createNameTag(name: string): THREE.Sprite {
   const canvas = document.createElement('canvas');

@@ -71,6 +71,7 @@ export class Input {
   private readonly pressed = new Set<Action>();
   private readonly abort = new AbortController();
   private readonly talk: (down: boolean) => void;
+  private freeing = false;
   private talkKey: string | null = null;
 
   constructor(canvas: HTMLCanvasElement, on: { look(dx: number, dy: number): void; map(): void; menu(): void; talk(down: boolean): void }) {
@@ -117,6 +118,10 @@ export class Input {
     }, { signal });
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement) return;
+      if (this.freeing) {
+        this.freeing = false;
+        return;
+      }
       clear();
       // The browser takes Escape for itself while the pointer is locked.
       if (!this.paused && document.hasFocus()) on.menu();
@@ -135,6 +140,13 @@ export class Input {
 
   private actionFor(code: string): Action | undefined {
     return (Object.keys(this.bindings) as Action[]).find((a) => this.bindings[a] === code) ?? ALTERNATES[code];
+  }
+
+  /** Shows the cursor without treating it as a request for the menu. */
+  freeCursor(): void {
+    if (!document.pointerLockElement) return;
+    this.freeing = true;
+    document.exitPointerLock();
   }
 
   pause(paused: boolean): void {

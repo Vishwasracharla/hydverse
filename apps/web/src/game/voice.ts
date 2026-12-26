@@ -67,8 +67,13 @@ export class Voice {
       const device = new MediaDevice();
       await device.load({ routerRtpCapabilities: offer.routerRtpCapabilities as types.RtpCapabilities });
       if (round !== this.round) return;
-      this.sendSide = device.createSendTransport(offer.send as TransportOffer as types.TransportOptions);
-      this.recvSide = device.createRecvTransport(offer.recv as TransportOffer as types.TransportOptions);
+      // Relays are only used when a direct connection fails. ?relay forces them, for finding network faults.
+      const ice = {
+        iceServers: offer.iceServers,
+        iceTransportPolicy: new URLSearchParams(location.search).has('relay') ? 'relay' as const : 'all' as const,
+      };
+      this.sendSide = device.createSendTransport({ ...(offer.send as TransportOffer as types.TransportOptions), ...ice });
+      this.recvSide = device.createRecvTransport({ ...(offer.recv as TransportOffer as types.TransportOptions), ...ice });
       for (const [direction, side] of [['send', this.sendSide], ['recv', this.recvSide]] as const) {
         side.on('connect', ({ dtlsParameters }, done, fail) => {
           this.ask({ op: 'connect', direction, dtlsParameters }).then(done, fail);
