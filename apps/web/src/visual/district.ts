@@ -108,6 +108,7 @@ class Zone {
 
     scatter.add(p.auto ?? [], [{ parts: parts('auto', /./), to: 230, shadow: true }], false, relief);
     scatter.add(p.moto ?? [], [{ parts: parts('bike', /./), to: near, shadow: true }], false, relief);
+    scatter.add(roofs.filter((r) => r.kind === 'moto').map((r) => [r.x, r.y, r.z, r.turn, r.scale]), [{ parts: parts('bike', /./), to: near * 0.6 }]);
     const cars = models.traffic ?? [];
     cars.forEach((car, i) => scatter.add((p.traffic ?? []).filter((_, k) => k % cars.length === i), [{ parts: car.parts, to: 260, shadow: true }], false, relief));
 
@@ -116,7 +117,7 @@ class Zone {
     scatter.add((p.signal ?? []).map(([x, y, z, t, s]) => [x, y, z, t + Math.PI / 2, s]), [{ parts: mirrored, to: 220, shadow: true }]);
     for (const id of ['busstop', 'foodcart', 'utilitybox', 'trashcan'] as const) scatter.add(p[id] ?? [], [{ parts: parts(id, /./), to: id === 'trashcan' ? 80 : 200, shadow: true }]);
     scatter.add(p.manhole ?? [], [{ parts: parts('manhole', /./), to: 70 }], false, relief);
-    scatter.add(roofs.map((r) => [r.x, r.y, r.z, r.turn, r.scale]), [{ parts: parts('watertank', /./), to: 260, shadow: true }]);
+    scatter.add(roofs.filter((r) => r.kind === 'watertank').map((r) => [r.x, r.y, r.z, r.turn, r.scale]), [{ parts: parts('watertank', /./), to: 260, shadow: true }]);
 
     const made = (list: Part[]) => {
       list.forEach((x) => own(x.geometry));

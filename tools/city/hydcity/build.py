@@ -19,6 +19,7 @@ from shapely.strtree import STRtree
 from .mesh import face_up, fill, lift, polygons, prism, quads, walls
 from .roads import MAJOR, Router, build_chains, build_graph, fit_widths, fit_local_streets, lane_count, turn_bans, unsupported_bans
 from .source import Projection
+from .style import classify, wall_colour
 from .terrain import GRADE, LIFTED, Terrain
 
 FLOOR = 3.3
@@ -26,7 +27,6 @@ DECK_DEPTH = 1.2
 BARRIER = 0.9
 CEILING = 1.0
 FORMAT = 2
-PALETTE = [(222, 208, 184), (206, 190, 170), (190, 200, 198), (214, 180, 152), (184, 194, 176), (212, 213, 208), (196, 184, 200)]
 
 
 def assemble(elements: list[dict], proj: Projection):
@@ -561,6 +561,10 @@ def compile_map(elements: list[dict], config: dict, fixes: dict, merged: dict | 
     stations = []
     fronts = [LineString(e.points) for e in edges if e.way not in elevated]
     front_tree = STRtree(fronts)
+    classes = [e.tags["highway"] for e in edges if e.way not in elevated]
+    lands = [(t["landuse"], g) for _, t, g in areas if t.get("landuse") in ("commercial", "retail", "residential", "industrial", "construction", "education", "religious")]
+    lands.sort(key=lambda g: g[1].area)  # The smallest area around a building describes it best.
+    land_tree = STRtree([g for _, g in lands])
     for source, tags, shape in [*areas, *extra]:
         if tags.get("building") == "train_station" and metro:
             stations.append((source, tags, shape))  # Raised above the street, so it is not a block on the ground.
@@ -587,14 +591,17 @@ def compile_map(elements: list[dict], config: dict, fixes: dict, merged: dict | 
         height = max(3.0, height)
         heights[kind] += 1
         seeded = random.Random(source + "colour")
-        color = seeded.choice(PALETTE)
         c = shape.representative_point()
+        land = min((int(i) for i in land_tree.query(c, predicate="intersects")), default=None)
+        front = int(front_tree.nearest(c)) if fronts else None
+        look = classify(source, tags, original, height, lands[land][0] if land is not None else None, classes[front] if fronts else None, fronts[front].distance(shape) if fronts else math.inf)
+        color = wall_colour(look)
         key = tiles.key(c.x, c.y)
-        base, low = stand(shape, fronts[int(front_tree.nearest(c))] if fronts else None, terrain)
+        base, low = stand(shape, fronts[front] if fronts else None, terrain)
         side, uv = walls(shape, low - (0 if terrain.flat else 0.6), base + height, base)
         # Align the texture to whole storeys. Negative U selects the office glazing
         # shader without a new draw call or a change to the tile binary format.
-        office = tags.get("building") == "office" or tags.get("office", "no") != "no"
+        office = look["kind"] in ("office", "tower")
         levels = str(tags.get("building:levels", ""))
         count = int(levels) if levels.isdecimal() and len(levels) <= 3 else 0
         if not 2.2 <= height / max(count, 1) <= 6 or not count:
@@ -607,7 +614,7 @@ def compile_map(elements: list[dict], config: dict, fixes: dict, merged: dict | 
         tiles.add(key, "building", side, uv, color)
         tiles.add(key, "building", roof, np.zeros((len(roof), 3, 2)), tuple(int(v * 0.86) for v in color))
         records.append({"source": source, "height": round(height, 2), "from": kind, "base": base, "lowestGround": low})
-        footprints.append((source, tags, shape, height, original, base, low))
+        footprints.append((source, tags, shape, height, original, base, low, look))
 
     restrictions = turn_bans(edges, relations)
     router = Router(edges, restrictions)

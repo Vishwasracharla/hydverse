@@ -12,6 +12,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # The terrain solver is twic
 from .build import compile_map, write
 from .checks import run
 from .dress import dress
+from .skyline import skyline
 from .source import load
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -34,6 +35,7 @@ def main() -> int:
     checks = run(ctx)
     manifest = write(ctx, ROOT / "apps/web/public/maps" / args.map, checks)
     dress(ctx, ROOT / "apps/web/public/maps" / args.map, json.loads(marks.read_text("utf8")) if marks.exists() else {"landmarks": []})
+    skyline(ctx, ROOT / "apps/web/public/maps" / args.map)
     if args.overlay:
         from .overlay import draw
         draw(ctx, ROOT / "artifacts/map/overview.png")

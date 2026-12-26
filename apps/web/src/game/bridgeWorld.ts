@@ -225,6 +225,7 @@ export class BridgeWorld implements World {
     this.root.remove(loaded.group);
     for (const { mesh } of loaded.meshes) mesh.geometry.dispose();
     this.tiles.delete(key);
+    this.visuals?.far?.setNear(key, false);
   }
 
   update(x: number, z: number, vx: number, vz: number, distance: number): number {
@@ -235,6 +236,7 @@ export class BridgeWorld implements World {
     for (const t of this.tiles.values()) {
       const d = Math.hypot(t.x - x, t.z - z);
       t.group.visible = d < distance + this.halfDiagonal;
+      this.visuals?.far?.setNear(t.key, t.group.visible);
       if (t.group.visible) active++;
       const detailed = d < DETAIL_DISTANCE;
       if (detailed !== t.detailed) {

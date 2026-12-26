@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { NamePlace } from './names';
 import { Frame, Mesher, dice, rgb, shade, type RGB, type V3 } from './mesher';
+import styles from './styles.json';
 
 /** Buildings are generated on real footprints. Heights and looks are estimates unless a landmark model says otherwise. */
 export interface Footprint {
@@ -22,7 +23,8 @@ export interface Footprint {
   from?: string;
 }
 export type Kind =
-  | 'office' | 'apartment' | 'house' | 'shopping' | 'shop' | 'restaurant' | 'luxury' | 'construction' | 'hospital' | 'hotel' | 'traditional' | 'campus';
+  | 'office' | 'tower' | 'campus' | 'government' | 'luxury' | 'highrise' | 'apartment' | 'house' | 'duplex' | 'traditional' | 'shopping' | 'mixed'
+  | 'shop' | 'restaurant' | 'cafe' | 'hospital' | 'school' | 'hotel' | 'warehouse' | 'parking' | 'fuel' | 'worship' | 'construction';
 
 export interface BuildingMeshes {
   wall: Mesher;
@@ -32,7 +34,8 @@ export interface BuildingMeshes {
   /** Small parts, hidden from far away */
   fine: Mesher;
 }
-export type RoofProp = { kind: 'watertank'; x: number; y: number; z: number; turn: number; scale: number };
+/** Ready-made models that belong to a building */
+export type RoofProp = { kind: 'watertank' | 'moto'; x: number; y: number; z: number; turn: number; scale: number };
 
 interface Style {
   floor: number;
@@ -44,24 +47,20 @@ interface Style {
   balconies: number;
   shade: boolean;
   bands: boolean;
-  curtain?: boolean;
+  /** Glass walls: strips between solid bands, or glass from slab to slab */
+  curtain?: 'ribbon' | 'grid';
+  /** Open corridors along the street side */
+  gallery?: boolean;
+  /** Sheet metal walls and roof */
+  metal?: boolean;
+  /** Open parking decks */
+  open?: boolean;
+  /** A roof on columns, as over fuel pumps */
+  canopy?: boolean;
   tanks: number;
   boundary?: boolean;
 }
-const STYLES: Record<Kind, Style> = {
-  office: { floor: 3.9, bay: 1.5, window: [1.4, 2.9, 0.7], walls: ['#c9ccd0', '#aab3ba', '#d8d3c8', '#8f9aa3'], accents: ['#e8e8e6', '#39424a'], ground: 'lobby', balconies: 0, shade: false, bands: true, curtain: true, tanks: 1 },
-  campus: { floor: 4.1, bay: 3, window: [2.7, 2.1, 1], walls: ['#e2dccd', '#d2d6d8', '#c4b49c'], accents: ['#7b8a92', '#b5573a'], ground: 'lobby', balconies: 0, shade: true, bands: true, tanks: 1, boundary: true },
-  luxury: { floor: 3.4, bay: 4.2, window: [2.6, 2.3, 0.3], walls: ['#efe7da', '#e6d8c4', '#dfe1df'], accents: ['#8a5a3c', '#5b6970', '#b08d62'], ground: 'lobby', balconies: 0.62, shade: false, bands: true, tanks: 2, boundary: true },
-  apartment: { floor: 3.1, bay: 3.5, window: [1.5, 1.35, 0.95], walls: ['#ecd9b4', '#e9c9a8', '#d7dfcf', '#f0e3cf', '#d9b9a0', '#c9d6dc', '#eec6b0', '#e4d596'], accents: ['#9c4a32', '#7f6a55', '#ffffff', '#5d7d78', '#b3803e'], ground: 'parking', balconies: 0.45, shade: true, bands: true, tanks: 2, boundary: true },
-  house: { floor: 3.1, bay: 3.3, window: [1.4, 1.35, 0.9], walls: ['#f2d8a7', '#e8b9a0', '#cfe0d2', '#f3ead6', '#c9cfe6', '#f0c987', '#e2a48b'], accents: ['#a6402f', '#ffffff', '#6d4c33', '#3f7470'], ground: 'plain', balconies: 0.4, shade: true, bands: true, tanks: 1, boundary: true },
-  traditional: { floor: 3.4, bay: 3.1, window: [1.05, 1.75, 0.7], walls: ['#efe4cb', '#d9c39b', '#e7cfae', '#cdd3bd'], accents: ['#2f6b5a', '#6d3b22', '#28577a'], ground: 'plain', balconies: 0.2, shade: true, bands: false, tanks: 1, boundary: true },
-  shopping: { floor: 4.2, bay: 4.4, window: [3.6, 2.6, 0.6], walls: ['#d8d2c6', '#c5cad0', '#e4dccb'], accents: ['#c0392b', '#1f5f8b', '#c78a1c'], ground: 'shops', balconies: 0, shade: false, bands: true, tanks: 1 },
-  shop: { floor: 3.4, bay: 3.2, window: [1.4, 1.2, 1], walls: ['#e6d3b1', '#cfd8c8', '#e2bfa5', '#d6dbe0'], accents: ['#8c2f1c', '#22577a', '#3f6b35'], ground: 'shops', balconies: 0, shade: true, bands: false, tanks: 1 },
-  restaurant: { floor: 3.5, bay: 3.6, window: [2.6, 1.8, 0.6], walls: ['#d9b38c', '#c98f65', '#e7d9c1'], accents: ['#7a1f1f', '#274b38'], ground: 'shops', balconies: 0.3, shade: true, bands: true, tanks: 1 },
-  hospital: { floor: 3.7, bay: 3.2, window: [2.2, 1.6, 0.9], walls: ['#f1f3f3', '#dfeaec'], accents: ['#1a8f8f', '#c62828'], ground: 'lobby', balconies: 0, shade: true, bands: true, tanks: 2 },
-  hotel: { floor: 3.4, bay: 3.6, window: [2.1, 1.9, 0.5], walls: ['#d8c3a0', '#cbb191', '#e9e0d0'], accents: ['#6a2f1b', '#8d6a3b'], ground: 'lobby', balconies: 0.25, shade: false, bands: true, tanks: 2 },
-  construction: { floor: 3.3, bay: 4.5, window: [0, 0, 0], walls: ['#b0aba2', '#a9a397'], accents: ['#8f6a3a'], ground: 'plain', balconies: 0, shade: false, bands: false, tanks: 0 },
-};
+const STYLES = styles as unknown as Record<Kind, Style>;
 const GLASS = ['#27424f', '#1e3340', '#35525a', '#43586a', '#2b3f3a'];
 const DOORS = ['#5a3a22', '#3b4a50', '#6d2e22', '#8a8f92'];
 
@@ -121,6 +120,18 @@ export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }
   const signAt = Math.floor(roll() * 12);
   const down = b.low - b.y - 0.6; // Walls reach the ground all round on a slope.
   let shops = 0;
+  if (s.canopy) return canopy(b, sides, out, accent, white);
+  const area = Math.abs(b.ring.reduce((a, [x, z], i) => { const [p, q] = b.ring[(i + 1) % b.ring.length]!; return a + x * q - p * z; }, 0)) / 2;
+  // How far an open ground floor can reach in without coming out at the back.
+  const depth = Math.min(3.4, (area / sides.reduce((a, w) => a + w.length, 0)) * 0.95);
+  const homes = ['apartment', 'mixed', 'highrise', 'luxury'].includes(b.kind);
+  const look = {
+    strip: homes && roll() < 0.6 ? roll() : -1, // A coloured stair column up the front
+    clad: roll() < (b.kind === 'house' || homes ? 0.35 : 0.2), // Stone on the ground floor
+    framed: homes && roll() < 0.4, // Balconies set in a tall frame
+    glass: Math.floor(roll() * 3),
+  };
+  const stone = rgb(pick(['#8d7a68', '#6f6a64', '#a58a6d', '#77675a'], roll));
 
   for (const w of sides) {
     const L = w.length;
@@ -131,26 +142,46 @@ export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }
       continue;
     }
     // Plinth, wall and parapet
-    out.wall.quad(w.at(0, 0, 0), w.at(L, 0, 0), w.at(L, b.h + parapet, 0), w.at(0, b.h + parapet, 0), wallColour);
+    const top = b.h + parapet;
+    const shopping = (street && s.ground === 'shops') || (street && s.ground === 'parking' && b.kind === 'apartment' && b.seed % 3 === 0);
+    const hollow = s.ground === 'parking' && !shopping && L > 5 && depth > 1.2 ? fh - 0.55 : 0;
+    // The first number tells the wall material how tall the wall is, the second how high each point stands. Rain marks follow them.
+    out.wall.quad(w.at(0, hollow, 0), w.at(L, hollow, 0), w.at(L, top, 0), w.at(0, top, 0), wallColour, [10 + top, hollow, 10 + top, top]);
+    if (s.open) {
+      decks(w, floors, fh, out, white);
+      continue;
+    }
+    if (look.clad && !hollow && !shopping && s.ground !== 'lobby' && L > 1) out.wall.box(w, 0, L, 0, Math.min(fh - 0.3, 2.9), 0, 0.05, stone, 'bu');
     out.wall.quad(w.at(0, down, 0), w.at(L, down, 0), w.at(L, 0, 0), w.at(0, 0, 0), shade(wallColour, 0.55));
     out.wall.quad(w.at(L, b.h, -0.2), w.at(0, b.h, -0.2), w.at(0, b.h + parapet, -0.2), w.at(L, b.h + parapet, -0.2), shade(wallColour, 0.8));
     out.wall.quad(w.at(0, b.h + parapet, 0), w.at(L, b.h + parapet, 0), w.at(L, b.h + parapet, -0.2), w.at(0, b.h + parapet, -0.2), white);
-    if (L > 1) out.wall.box(w, 0, L, 0, 0.5, 0, 0.06, shade(wallColour, 0.55), 'bu');
+    if (L > 1 && !hollow) out.wall.box(w, 0, L, 0, 0.5, 0, 0.06, shade(wallColour, 0.55), 'bu');
     if (L > 1 && s.ground !== 'shops') out.fine.box(w, 0, L, b.h + parapet - 0.12, b.h + parapet, 0, 0.09, white, 'b');
 
     // Shop walls away from the street get ordinary windows, so they are not blank.
     const first = s.ground === 'plain' || (s.ground === 'shops' && !street) ? 0 : 1;
     if (s.curtain && L > 3) {
-      curtain(w, first, floors, fh, out, glassTone, accent, wallColour, roll);
+      curtain(w, first, floors, fh, out, glassTone, accent, wallColour, roll, s.curtain === 'grid' ? (['grid', 'fins', 'cores'] as const)[look.glass]! : (['ribbon', 'fins', 'cores'] as const)[look.glass]!);
+    } else if (s.gallery && street && L > 8) {
+      gallery(w, floors, fh, out, accent, white, glassTone, roll);
     } else {
       const bays = Math.floor((L - 0.7) / s.bay);
       const step = bays ? L / bays : 0;
       // A column of balconies repeats up the building, as real plans do.
       const columns = Array.from({ length: bays }, () => roll() < s.balconies * (street ? 1.25 : 0.6));
+      const stair = street && look.strip >= 0 && bays > 2 ? Math.floor(look.strip * bays) : -1;
+      if (stair >= 0) stairs(w, (stair + 0.5) * step, first * fh, floors, fh, Math.min(step * 0.42, 1.5), out, accent, white, glassTone, roll);
+      if (look.framed && street) columns.forEach((on, k) => {
+        if (!on || k === stair) return;
+        const mid = (k + 0.5) * step, half = Math.min(step * 0.49, 2.05), deep = 1.35;
+        for (const u of [mid - half, mid + half - 0.14]) out.trim.box(w, u, u + 0.14, Math.max(1, first) * fh - 0.1, b.h + 0.5, 0, deep, white, 'bu');
+        out.trim.box(w, mid - half, mid + half, b.h + 0.36, b.h + 0.5, 0, deep, white, 'b');
+      });
       for (let f = first; f < floors; f++) {
         const y = f * fh;
         if (s.bands && L > 1.2 && f > 0) out.fine.box(w, 0, L, y - 0.14, y + 0.08, 0, 0.1, s.bands ? white : wallColour, 'b');
         for (let k = 0; k < bays; k++) {
+          if (k === stair) continue;
           const mid = (k + 0.5) * step;
           if (columns[k] && f > 0) balcony(w, mid, y, step, out, b.kind, accent, white, glassTone, roll);
           else window(w, mid, y, s, fh, out, accent, white, glassTone, roll, b.kind);
@@ -164,12 +195,14 @@ export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }
       }
     }
     // Ground floor
-    if ((street && s.ground === 'shops') || (street && s.ground === 'parking' && b.kind === 'apartment' && b.seed % 3 === 0)) {
+    if (shopping) {
       shops += shopfronts(w, fh, out, signAt + shops, accent, roll);
     } else if (s.ground === 'parking' && L > 5) {
-      stilts(w, fh, out, wallColour, white);
+      stilts(w, fh, out, wallColour, white, hollow ? depth : 0, roofs, roll);
     } else if (s.ground === 'lobby' && L > 3) {
       lobby(w, fh, out, accent, white, w === front);
+    } else if (s.metal && w === front && L > 5) {
+      rolling(w, L / 2, Math.min(2.4, L * 0.3), Math.min(4, fh - 0.6), out, accent);
     } else if (w === front && L > 3) {
       door(w, L * 0.5, out, rgb(pick(DOORS, roll)), white);
     }
@@ -182,6 +215,7 @@ export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }
     }
   }
   roof(b, out, roofs, floors, fh, wallColour, white, accent, s, roll);
+  if (b.kind === 'worship') spire(b, out, accent, white);
   if (s.boundary && front.length > 5 && b.kind !== 'campus') boundary(front, b, out, wallColour, accent, roll);
   if (board && front.length > 4) {
     // The mapped name: high on tall buildings, above the ground floor on low ones.
@@ -223,7 +257,7 @@ function window(w: Wall, mid: number, y: number, s: Style, fh: number, out: Buil
   }
   if (kind === 'traditional') {
     for (const [a, b] of [[u0 - 0.5, u0 - 0.08], [u1 + 0.08, u1 + 0.5]] as const) out.trim.box(w, a, b, y0, y1, 0, 0.06, accent, 'b');
-  } else if ((kind === 'apartment' || kind === 'house' || kind === 'shop') && roll() < 0.34) {
+  } else if (['apartment', 'house', 'shop', 'mixed', 'school'].includes(kind) && roll() < 0.34) {
     // Security grille
     for (let k = 0; k < 6; k++) {
       const u = u0 + ((k + 0.5) * (u1 - u0)) / 6;
@@ -231,7 +265,7 @@ function window(w: Wall, mid: number, y: number, s: Style, fh: number, out: Buil
     }
     out.fine.box(w, u0, u1, (y0 + y1) / 2 - 0.015, (y0 + y1) / 2 + 0.015, 0.13, 0.16, rgb('#3a3a3a'), 'b');
   }
-  if (kind !== 'office' && kind !== 'campus' && kind !== 'traditional' && roll() < 0.24) aircon(w, u1 + 0.55, y0 - 0.1, out);
+  if (!['office', 'tower', 'campus', 'traditional', 'warehouse', 'worship'].includes(kind) && roll() < 0.24) aircon(w, u1 + 0.55, y0 - 0.1, out);
 }
 
 /** Outdoor unit on brackets */
@@ -244,14 +278,15 @@ function aircon(w: Wall, u: number, y: number, out: BuildingMeshes): void {
 }
 
 function balcony(w: Wall, mid: number, y: number, step: number, out: BuildingMeshes, kind: Kind, accent: RGB, white: RGB, glass: RGB, roll: () => number): void {
-  const half = Math.min(step * 0.46, 1.9), deep = kind === 'luxury' ? 1.6 : 1.15;
+  const clear = kind === 'luxury' || ((kind === 'highrise' || kind === 'duplex') && glass[0] < 0.05);
+  const half = Math.min(step * 0.46, 1.9), deep = clear ? 1.6 : 1.15;
   out.trim.box(w, mid - half, mid + half, y - 0.16, y + 0.02, 0, deep, white, 'b');
   // Sliding door behind
   out.glass.quad(w.at(mid - half * 0.7, y + 0.05, 0.03), w.at(mid + half * 0.7, y + 0.05, 0.03), w.at(mid + half * 0.7, y + 2.15, 0.03), w.at(mid - half * 0.7, y + 2.15, 0.03), shade(glass, 0.5 + roll() * 0.6), lit(roll));
   out.trim.box(w, mid - half * 0.7 - 0.07, mid + half * 0.7 + 0.07, y + 2.15, y + 2.24, 0, 0.1, white, 'b');
   out.fine.box(w, mid - 0.03, mid + 0.03, y + 0.05, y + 2.15, 0.03, 0.08, white, 'btu');
   const top = y + 1.05;
-  if (kind === 'luxury') {
+  if (clear) {
     out.glass.quad(w.at(mid - half, y + 0.05, deep - 0.03), w.at(mid + half, y + 0.05, deep - 0.03), w.at(mid + half, top, deep - 0.03), w.at(mid - half, top, deep - 0.03), rgb('#5f7f86'), [0.1, 0, 0.1, 1]);
     out.trim.box(w, mid - half, mid + half, top, top + 0.06, deep - 0.08, deep, rgb('#b9bcbd'));
   } else if (roll() < 0.45) {
@@ -270,7 +305,14 @@ function balcony(w: Wall, mid: number, y: number, step: number, out: BuildingMes
       out.fine.box(w, u, u + 0.02, y, top - 0.04, deep - 0.035, deep - 0.015, steel, 'btu');
     }
   }
-  if (roll() < 0.3) {
+  if (roll() < 0.16) {
+    // Plants along the rail
+    for (let k = 0; k < 3; k++) {
+      const u = mid - half * 0.7 + k * half * 0.6, tall = 0.25 + roll() * 0.35;
+      out.fine.box(w, u, u + 0.24, y + 0.02, y + 0.26, deep - 0.42, deep - 0.18, rgb('#8a4b32'), 'u');
+      out.fine.box(w, u - 0.06, u + 0.3, y + 0.26, y + 0.26 + tall, deep - 0.48, deep - 0.12, rgb(pick(['#47662f', '#5b7a3a', '#3c5a30'], roll)), 'u');
+    }
+  } else if (roll() < 0.3) {
     // Washing on the line
     for (let k = 0; k < 3; k++) {
       const u = mid - half * 0.6 + k * half * 0.45, c = rgb(pick(['#c94f4f', '#f1f1ec', '#3d6fa5', '#e0a93c', '#5a8f5c', '#9b5fa5'], roll));
@@ -279,23 +321,114 @@ function balcony(w: Wall, mid: number, y: number, step: number, out: BuildingMes
   }
 }
 
-/** Glass wall with fins and floor bands */
-function curtain(w: Wall, first: number, floors: number, fh: number, out: BuildingMeshes, glass: RGB, accent: RGB, wall: RGB, roll: () => number): void {
-  const L = w.length, [a, b] = [0.5, L - 0.5];
-  const n = Math.max(1, Math.round((b - a) / 1.55)), step = (b - a) / n;
+/** Glass wall in one of four patterns: fins on floor bands, strips between solid panels, glass from slab to slab, or glass between solid ends. */
+function curtain(w: Wall, first: number, floors: number, fh: number, out: BuildingMeshes, glass: RGB, accent: RGB, wall: RGB, roll: () => number, pattern: 'fins' | 'ribbon' | 'grid' | 'cores'): void {
+  const L = w.length, solid = pattern === 'cores' && L > 14 ? Math.min(7, L * 0.16) : 0.5;
+  const [a, b] = [solid, L - solid], n = Math.max(1, Math.round((b - a) / 1.55)), step = (b - a) / n;
+  const [low, high] = [first * fh, floors * fh], steel = rgb('#aeb4b7');
+  const [sill, head] = pattern === 'ribbon' ? [1.15, 0.75] : pattern === 'fins' ? [0.75, 0.1] : [0.32, 0.06];
   for (let f = first; f < floors; f++) {
-    const [y0, y1] = [f * fh + 0.75, (f + 1) * fh - 0.1];
+    const [y0, y1] = [f * fh + sill, (f + 1) * fh - head];
     for (let k = 0; k < n; k += 2) {
       const u1 = Math.min(b, a + (k + 2) * step);
       out.glass.quad(w.at(a + k * step, y0, 0.05), w.at(u1, y0, 0.05), w.at(u1, y1, 0.05), w.at(a + k * step, y1, 0.05), shade(glass, 0.75 + roll() * 0.5), lit(roll));
     }
-    out.trim.box(w, a, b, f * fh - 0.1, y0, 0, 0.16, shade(wall, 0.92), 'b');
+    const band = pattern === 'ribbon' ? shade(wall, 1.04) : pattern === 'fins' ? shade(wall, 0.92) : shade(glass, 0.55);
+    out.trim.box(w, a, b, f * fh - head, y0, 0, pattern === 'ribbon' ? 0.22 : pattern === 'fins' ? 0.16 : 0.07, band, 'b');
+    // Slots in the solid ends
+    if (solid > 2) for (const [u0, u1] of [[1, solid - 0.8], [b + 0.8, L - 1]] as const) if ((f + (u0 > 1 ? 1 : 0)) % 2 === 0) {
+      out.glass.quad(w.at(u0, y0 + 1, 0.04), w.at(u1, y0 + 1, 0.04), w.at(u1, y0 + 1.7, 0.04), w.at(u0, y0 + 1.7, 0.04), shade(glass, 0.6), lit(roll));
+    }
   }
-  const [low, high] = [first * fh, floors * fh];
+  if (pattern === 'ribbon') {
+    out.trim.box(w, a, b, high - 0.75, high, 0, 0.22, shade(wall, 1.04), 'b');
+    for (let k = 2; k < n; k += 2) out.fine.box(w, a + k * step - 0.04, a + k * step + 0.04, low, high, 0.04, 0.12, steel, 'btu');
+    return;
+  }
   for (let k = 0; k <= n; k++) {
-    const u = a + k * step, big = k % 4 === 0;
-    (big ? out.trim : out.fine).box(w, u - (big ? 0.07 : 0.03), u + (big ? 0.07 : 0.03), low, high, 0, big ? 0.38 : 0.13, big ? accent : rgb('#aeb4b7'), 'btu');
+    const u = a + k * step, big = pattern === 'fins' ? k % 4 === 0 : k === 0 || k === n;
+    (big ? out.trim : out.fine).box(w, u - (big ? 0.07 : 0.03), u + (big ? 0.07 : 0.03), low, high, 0, big ? 0.38 : 0.11, big ? accent : steel, 'btu');
   }
+}
+
+/** The stair column many blocks of flats show to the street, with a vent on every landing */
+function stairs(w: Wall, mid: number, low: number, floors: number, fh: number, half: number, out: BuildingMeshes, accent: RGB, white: RGB, glass: RGB, roll: () => number): void {
+  const high = floors * fh + 2.1;
+  out.wall.box(w, mid - half, mid + half, low, high, 0, 0.45, accent, 'bu');
+  out.trim.box(w, mid - half - 0.08, mid + half + 0.08, high, high + 0.12, -0.3, 0.55, white, 'b');
+  for (let y = low + fh * 0.75; y < floors * fh; y += fh) {
+    out.glass.quad(w.at(mid - half * 0.55, y, 0.47), w.at(mid + half * 0.55, y, 0.47), w.at(mid + half * 0.55, y + 0.95, 0.47), w.at(mid - half * 0.55, y + 0.95, 0.47), shade(glass, 0.8), lit(roll));
+    for (let k = 1; k < 4; k++) out.fine.box(w, mid - half * 0.55, mid + half * 0.55, y + k * 0.24, y + k * 0.24 + 0.05, 0.47, 0.53, white, 'blr');
+  }
+}
+
+/** Open corridors with railings, as on schools */
+function gallery(w: Wall, floors: number, fh: number, out: BuildingMeshes, accent: RGB, white: RGB, glass: RGB, roll: () => number): void {
+  const L = w.length, n = Math.max(2, Math.round(L / 3.4)), step = L / n, deep = 1.9;
+  for (let f = 0; f < floors; f++) {
+    const y = f * fh;
+    out.wall.box(w, 0, L, y + fh - 0.35, y + fh, 0, deep, white, 'b');
+    if (f) {
+      out.trim.box(w, 0, L, y, y + 0.5, deep - 0.1, deep, accent, 'bu');
+      out.fine.box(w, 0, L, y + 0.95, y + 1, deep - 0.08, deep - 0.02, rgb('#4a4e51'));
+    }
+    for (let k = 0; k < n; k++) {
+      const u = k * step, door = k % 3 === 0;
+      if (door) out.trim.box(w, u + 0.9, u + 1.95, y + 0.05, y + 2.2, 0, 0.07, shade(accent, 0.7), 'bu');
+      else out.glass.quad(w.at(u + 0.7, y + 1, 0.03), w.at(u + step - 0.5, y + 1, 0.03), w.at(u + step - 0.5, y + 2.4, 0.03), w.at(u + 0.7, y + 2.4, 0.03), shade(glass, 0.7), lit(roll));
+    }
+  }
+  for (let k = 0; k <= n; k++) out.trim.box(w, Math.min(L - 0.35, k * step), Math.min(L, k * step + 0.35), 0, floors * fh - 0.35, deep - 0.36, deep - 0.01, white, 'tu');
+}
+
+/** Parking decks: dark open floors behind low walls */
+function decks(w: Wall, floors: number, fh: number, out: BuildingMeshes, white: RGB): void {
+  for (let f = 0; f < floors; f++) {
+    const y = f * fh;
+    out.trim.quad(w.at(0.2, y + 1, 0.03), w.at(w.length - 0.2, y + 1, 0.03), w.at(w.length - 0.2, y + fh - 0.35, 0.03), w.at(0.2, y + fh - 0.35, 0.03), [0.03, 0.03, 0.032]);
+    out.trim.box(w, 0, w.length, y, y + 1, 0, 0.14, shade(white, 0.8), 'b');
+  }
+  for (let u = 0; u < w.length; u += 6) out.trim.box(w, u, Math.min(w.length, u + 0.4), 0, floors * fh, 0, 0.18, shade(white, 0.7), 'bu');
+}
+
+/** Roof on columns over the pumps, and a small shop behind */
+function canopy(b: Footprint, sides: readonly Wall[], out: BuildingMeshes, accent: RGB, white: RGB): void {
+  const top = Math.max(4.8, Math.min(b.h, 6));
+  for (const w of sides) {
+    out.trim.quad(w.at(0, top, 0), w.at(w.length, top, 0), w.at(w.length, top + 0.45, 0), w.at(0, top + 0.45, 0), accent);
+    out.trim.quad(w.at(0, top + 0.45, 0), w.at(w.length, top + 0.45, 0), w.at(w.length, top + 0.95, 0), w.at(0, top + 0.95, 0), white);
+    if (w.length > 6) for (const u of [w.length * 0.2, w.length * 0.8]) out.trim.bar(w.at(u, 0, -2.2), w.at(u, top, -2.2), 0.2, 0.2, 8, white);
+  }
+  const shape = b.ring.map(([x, z]) => new THREE.Vector2(x, z)), up: V3[] = [], down: V3[] = [];
+  for (const f of THREE.ShapeUtils.triangulateShape(shape, [])) {
+    const [p, q, r] = f.map((i) => shape[i]!) as [THREE.Vector2, THREE.Vector2, THREE.Vector2];
+    const flip = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) >= 0;
+    for (const v of flip ? [p, r, q] : [p, q, r]) up.push([v.x, top + 0.95, v.y]);
+    for (const v of flip ? [p, q, r] : [p, r, q]) down.push([v.x, top, v.y]);
+  }
+  out.trim.triangles(up, white);
+  out.trim.triangles(down, shade(white, 0.75), [0, -1, 0]);
+}
+
+function rolling(w: Wall, mid: number, half: number, top: number, out: BuildingMeshes, colour: RGB): void {
+  for (let y = 0.05; y < top - 0.05; y += 0.3) out.trim.box(w, mid - half, mid + half, y, Math.min(top, y + 0.24), 0, 0.08, colour, 'blr');
+  out.trim.box(w, mid - half - 0.2, mid + half + 0.2, top, top + 0.35, 0, 0.3, shade(colour, 0.7), 'b');
+}
+
+/** A plain dome and finial. No particular faith or real building is copied. */
+function spire(b: Footprint, out: BuildingMeshes, accent: RGB, white: RGB): void {
+  const cx = b.ring.reduce((a, p) => a + p[0], 0) / b.ring.length, cz = b.ring.reduce((a, p) => a + p[1], 0) / b.ring.length;
+  const r = Math.min(3.2, Math.min(...b.ring.map((p, i) => { const q = b.ring[(i + 1) % b.ring.length]!; return Math.hypot((p[0] + q[0]) / 2 - cx, (p[1] + q[1]) / 2 - cz); })) * 0.6);
+  if (r < 0.8) return;
+  let [y, last] = [b.h, r];
+  out.trim.bar([cx, y, cz], [cx, y + r * 0.5, cz], r, r, 14, white);
+  y += r * 0.5;
+  for (let k = 1; k <= 6; k++) {
+    const next = r * Math.cos((k / 6) * 1.5), rise = r * 1.1 * (Math.sin((k / 6) * 1.5) - Math.sin(((k - 1) / 6) * 1.5));
+    out.trim.bar([cx, y, cz], [cx, y + rise, cz], last, next, 14, accent);
+    [y, last] = [y + rise, next];
+  }
+  out.trim.bar([cx, y, cz], [cx, y + r * 0.5, cz], 0.09, 0.02, 6, rgb('#c9a54a'));
 }
 
 function shopfronts(w: Wall, fh: number, out: BuildingMeshes, sign: number, accent: RGB, roll: () => number): number {
@@ -324,15 +457,26 @@ function shopfronts(w: Wall, fh: number, out: BuildingMeshes, sign: number, acce
   return n;
 }
 
-/** Open parking under the flats */
-function stilts(w: Wall, fh: number, out: BuildingMeshes, wall: RGB, white: RGB): void {
-  const n = Math.max(1, Math.round(w.length / 4)), step = w.length / n;
-  for (let k = 0; k < n; k++) {
-    const [u0, u1] = [k * step + 0.25, (k + 1) * step - 0.25];
-    out.trim.quad(w.at(u0, 0.05, 0.07), w.at(u1, 0.05, 0.07), w.at(u1, fh - 0.55, 0.07), w.at(u0, fh - 0.55, 0.07), [0.018, 0.017, 0.016]);
-    out.trim.box(w, u0 - 0.5, u0, 0, fh - 0.5, 0, 0.18, shade(wall, 0.92), 'b');
+/** Open parking under the flats. depth is how far one can see in, or 0 for a flat dark panel. */
+function stilts(w: Wall, fh: number, out: BuildingMeshes, wall: RGB, white: RGB, depth: number, roofs: RoofProp[], roll: () => number): void {
+  const n = Math.max(1, Math.round(w.length / 4)), step = w.length / n, top = fh - 0.55;
+  if (depth) {
+    const [a, b] = [0.02, w.length - 0.02], dim = shade(wall, 0.2);
+    out.wall.quad(w.at(a, 0.04, -depth), w.at(b, 0.04, -depth), w.at(b, top, -depth), w.at(a, top, -depth), dim);
+    out.wall.quad(w.at(a, 0.04, 0), w.at(b, 0.04, 0), w.at(b, 0.04, -depth), w.at(a, 0.04, -depth), [0.13, 0.12, 0.105]);
+    out.wall.quad(w.at(a, top, -depth), w.at(b, top, -depth), w.at(b, top, 0), w.at(a, top, 0), shade(wall, 0.12));
   }
-  out.trim.box(w, 0, w.length, fh - 0.55, fh - 0.1, 0, 0.18, white, 'b');
+  for (let k = 0; k <= n; k++) {
+    const u = Math.min(w.length - 0.4, k * step);
+    if (!depth && k < n) out.trim.quad(w.at(u + 0.3, 0.05, 0.07), w.at(u + step - 0.2, 0.05, 0.07), w.at(u + step - 0.2, top, 0.07), w.at(u + 0.3, top, 0.07), [0.018, 0.017, 0.016]);
+    out.trim.box(w, u, u + 0.4, 0, fh - 0.5, depth ? -0.4 : 0, 0.12, shade(wall, 0.92), depth ? 'tu' : 'btu');
+    // Residents' motorcycles
+    if (depth > 2.2 && k < n && roll() < 0.3) {
+      const [x, , z] = w.at(u + step * (0.4 + roll() * 0.3), 0, -1.25);
+      roofs.push({ kind: 'moto', x, y: 0.05, z, turn: Math.atan2(w.n[0], w.n[1]) + (roll() < 0.5 ? 0 : Math.PI) + (roll() - 0.5) * 0.3, scale: 1 });
+    }
+  }
+  out.trim.box(w, 0, w.length, top, fh - 0.1, 0, 0.18, white, 'b');
 }
 
 function lobby(w: Wall, fh: number, out: BuildingMeshes, accent: RGB, white: RGB, main: boolean): void {
@@ -399,7 +543,7 @@ function roof(b: Footprint, out: BuildingMeshes, roofs: RoofProp[], floors: numb
     for (const v of up ? [p, q, r] : [p, r, q]) pts.push([v.x, y, v.y]);
   }
   out.wall.triangles(pts, rgb(pick(['#b3aca0', '#a79f93', '#bdb7ab', '#9c6f55'], roll)));
-  if (b.kind === 'construction') return;
+  if (b.kind === 'construction' || s.metal || b.kind === 'worship') return;
 
   // Rooftop rooms and tanks go where they fit inside the outline.
   const inRing = (ring: Footprint["ring"], x: number, z: number) => {
@@ -453,8 +597,48 @@ function roof(b: Footprint, out: BuildingMeshes, roofs: RoofProp[], floors: numb
       out.trim.bar(f.at(-1, 1.4, -0.55), f.at(1, 1.4, -0.55), 0.22, 0.22, 8, rgb('#d9dcdd'));
     }
   }
-  if (big && (b.kind === 'hotel' || b.kind === 'office') && accent) {
+  extras(b, y, turn, big, out, spot, white, roll);
+  if (big && (b.kind === 'hotel' || b.kind === 'office' || b.kind === 'tower') && accent) {
     const p = spot(1);
     if (p) out.fine.bar([p[0], y, p[1]], [p[0], y + 6, p[1]], 0.07, 0.03, 5, rgb('#b33a2e'));
+  }
+}
+
+/** What people add on top: sheet roofs, solar panels, dishes, and columns left ready for another floor */
+function extras(b: Footprint, y: number, turn: number, big: boolean, out: BuildingMeshes, spot: (r: number) => readonly [number, number] | null, white: RGB, roll: () => number): void {
+  const homes = ['apartment', 'house', 'mixed', 'shop', 'duplex', 'traditional', 'restaurant', 'cafe'].includes(b.kind);
+  if (homes && roll() < 0.24) {
+    const r = 2.6 + roll() * 1.4, p = spot(r * 1.2);
+    if (p) {
+      const f = Frame.facing(p[0], y, p[1], turn), c = rgb(pick(['#4f7f9c', '#5f8a6a', '#9aa4a8', '#8f5a45'], roll));
+      for (const [u, w] of [[-r, -r * 0.7], [r, -r * 0.7], [-r, r * 0.7], [r, r * 0.7]] as const) out.fine.bar(f.at(u * 0.95, 0, w * 0.95), f.at(u * 0.95, 2.5, w * 0.95), 0.05, 0.05, 5, rgb('#5a5f62'));
+      const [a, q, d, e] = [f.at(-r, 2.45, r * 0.75), f.at(r, 2.45, r * 0.75), f.at(r, 2.9, -r * 0.75), f.at(-r, 2.9, -r * 0.75)];
+      out.trim.quad(a, q, d, e, c);
+      out.trim.quad(e, d, q, a, shade(c, 0.5));
+    }
+  }
+  if (homes && b.h < 11 && roll() < 0.3) {
+    // Bare column ends wait at the corners for the next storey.
+    for (const [x, z] of b.ring) {
+      const cx = b.ring.reduce((a, p) => a + p[0], 0) / b.ring.length, cz = b.ring.reduce((a, p) => a + p[1], 0) / b.ring.length, l = Math.hypot(cx - x, cz - z) || 1;
+      const [px, pz] = [x + ((cx - x) / l) * 0.5, z + ((cz - z) / l) * 0.5];
+      out.fine.box(Frame.facing(px, y, pz, turn), -0.15, 0.15, 0, 1.5, -0.15, 0.15, rgb('#a39d92'), 'u');
+      for (const [i, k] of [[-0.1, -0.1], [0.1, 0.1], [-0.1, 0.1], [0.1, -0.1]] as const) out.fine.bar([px + i, y + 1.5, pz + k], [px + i, y + 2.1, pz + k], 0.012, 0.012, 3, rgb('#6d4a36'));
+    }
+  }
+  if (big && roll() < 0.4) for (let k = 0; k < 5; k++) {
+    const p = spot(2.4);
+    if (!p) continue;
+    const f = Frame.facing(p[0], y, p[1], 0); // Panels face south.
+    out.trim.quad(f.at(-2.2, 0.35, 0.9), f.at(2.2, 0.35, 0.9), f.at(2.2, 0.95, -0.8), f.at(-2.2, 0.95, -0.8), rgb('#17263a'));
+    out.fine.quad(f.at(2.2, 0.35, 0.88), f.at(-2.2, 0.35, 0.88), f.at(-2.2, 0.95, -0.82), f.at(2.2, 0.95, -0.82), rgb('#8b9093'));
+    for (const u of [-2, 2]) out.fine.bar(f.at(u, 0, -0.75), f.at(u, 0.95, -0.75), 0.03, 0.03, 4, rgb('#8b9093'));
+  }
+  if (homes && roll() < 0.4) {
+    const p = spot(0.8);
+    if (p) {
+      out.fine.bar([p[0], y, p[1]], [p[0], y + 0.9, p[1]], 0.03, 0.03, 4, rgb('#777c80'));
+      out.fine.bar([p[0], y + 0.95, p[1]], [p[0] + 0.12, y + 1.02, p[1] + 0.16], 0.4, 0.06, 10, white);
+    }
   }
 }

@@ -2,6 +2,7 @@ import type { Relief, VehicleKind } from '@hydverse/sim';
 import * as THREE from 'three';
 import type { VehicleModel } from '../game/models';
 import { District } from './district';
+import { Far } from './far';
 import { Library } from './library';
 import { QUALITY, type QualityName } from './quality';
 import type { TimeOfDay } from '../game/settings';
@@ -19,6 +20,8 @@ export class Visuals {
   /** Generic walls for buildings outside the detailed area */
   facade!: THREE.MeshStandardMaterial;
   district: District | null = null;
+  /** The city beyond the loaded tiles */
+  far: Far | null = null;
   /** The headlight beam of the vehicle this player is in. It is dimmed, not removed: removing a light rebuilds every program. */
   readonly beam = new THREE.SpotLight('#ffedcf', 0, 70, 0.5, 0.65, 1.6);
   private readonly clock = { value: 0 };
@@ -39,16 +42,20 @@ export class Visuals {
     scene.add(this.sky.root, this.beam, this.beam.target);
   }
 
-  static async load(renderer: THREE.WebGLRenderer, scene: THREE.Scene, quality: QualityName, time: TimeOfDay, map: { base: string; hash: string; tileSize: number; waterY: number; relief: Relief | null } | null, distance: number, start: readonly [number, number] = [0, 0]): Promise<Visuals> {
+  static async load(renderer: THREE.WebGLRenderer, scene: THREE.Scene, quality: QualityName, time: TimeOfDay, map: { base: string; hash: string; tileSize: number; waterY: number; relief: Relief | null } | null, start: readonly [number, number] = [0, 0]): Promise<Visuals> {
     const v = new Visuals(renderer, scene, quality);
     try {
       const q = QUALITY[quality];
       v.sky.shadows(q.shadow, q.shadowReach);
-      const [surfaces] = await Promise.all([citySurfaces(v.library), v.garage.load(v.library), v.sky.set(time, distance)]);
+      const [surfaces] = await Promise.all([citySurfaces(v.library), v.garage.load(v.library), v.sky.set(time)]);
       v.surfaces = surfaces;
       v.water = waterMaterial(v.clock);
       v.facade = facadeMaterial(v.night, q.anisotropy);
-      if (map) v.district = await District.load(v.library, map.base, map.hash, map.tileSize, surfaces, q, map.waterY, map.relief);
+      if (map) [v.district, v.far] = await Promise.all([
+        District.load(v.library, map.base, map.hash, map.tileSize, surfaces, q, map.waterY, map.relief),
+        Far.load(map.base, map.hash, map.tileSize, map.relief, v.facade),
+      ]);
+      if (v.far) scene.add(v.far.root);
       if (v.district) {
         await v.district.preload(...start);
         scene.add(v.district.root);
@@ -60,6 +67,7 @@ export class Visuals {
       // Leave nothing half drawn behind.
       scene.remove(v.sky.root);
       if (v.district) scene.remove(v.district.root);
+      if (v.far) scene.remove(v.far.root);
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.shadowMap.enabled = false;
       v.dispose();
@@ -71,8 +79,8 @@ export class Visuals {
     return this.sky.time === 'night';
   }
 
-  async setTime(time: TimeOfDay, distance: number): Promise<void> {
-    await this.sky.set(time, distance);
+  async setTime(time: TimeOfDay): Promise<void> {
+    await this.sky.set(time);
     this.applyTime();
   }
 
@@ -104,6 +112,7 @@ export class Visuals {
     this.clock.value += dt;
     this.sky.follow(camera, x, y, z);
     this.district?.update(camera.x, camera.z, ahead);
+    this.far?.update(camera.x, camera.z);
   }
 
   dispose(): void {
@@ -111,6 +120,7 @@ export class Visuals {
     this.beam.dispose();
     this.garage.dispose();
     this.district?.dispose();
+    this.far?.dispose();
     for (const m of Object.values(this.surfaces ?? {})) m.dispose();
     this.water?.dispose();
     this.facade?.map?.dispose();

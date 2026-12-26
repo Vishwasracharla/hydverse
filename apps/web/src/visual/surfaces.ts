@@ -17,6 +17,8 @@ export interface SurfaceOptions {
   bumps?: number;
   /** Extra road wear: stains, patches and wheel polish */
   worn?: boolean;
+  /** Rain marks, dust and faded paint on walls whose texture coordinates carry their height */
+  aged?: boolean;
   vertexColors?: boolean;
   material?: THREE.MeshStandardMaterialParameters;
 }
@@ -24,6 +26,7 @@ export interface SurfaceOptions {
 const HEAD = /* glsl */ `
 varying vec3 vPlace;
 varying vec3 vFace;
+varying vec2 vWall;
 uniform sampler2D tA; uniform sampler2D tAn; uniform sampler2D tB; uniform sampler2D tBn;
 uniform vec3 uTintB; uniform vec4 uSurface; // metres A, metres B, bump strength, mix amount
 float blotch(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -36,14 +39,17 @@ vec3 sT, sB; float sMix;
 export function surface(o: SurfaceOptions): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: toned(o.tint), roughness: o.roughness ?? 0.92, metalness: 0, vertexColors: o.vertexColors ?? false, ...o.material });
   const mixing = !!o.mix?.colour;
-  m.defines = { ...m.defines, ...(o.normal ? { SURFACE_BUMP: 1 } : {}), ...(mixing ? { SURFACE_MIX: 1 } : {}), ...(o.worn ? { SURFACE_WORN: 1 } : {}) };
+  m.defines = { ...m.defines, ...(o.normal ? { SURFACE_BUMP: 1 } : {}), ...(mixing ? { SURFACE_MIX: 1 } : {}), ...(o.worn ? { SURFACE_WORN: 1 } : {}), ...(o.aged ? { SURFACE_AGED: 1 } : {}) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       tA: { value: o.colour }, tAn: { value: o.normal ?? null }, tB: { value: o.mix?.colour ?? null }, tBn: { value: o.mix?.normal ?? o.normal ?? null },
       uTintB: { value: toned(o.mix?.tint) }, uSurface: { value: new THREE.Vector4(o.metres, o.mix?.metres ?? 1, o.bumps ?? 1, o.mix?.amount ?? 0) },
     });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nvarying vec3 vFace;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nvarying vec3 vFace;\nvarying vec2 vWall;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef SURFACE_AGED
+          vWall = uv;
+        #endif
         vec4 place = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           place = instanceMatrix * place;
@@ -71,6 +77,16 @@ export function surface(o: SurfaceOptions): THREE.MeshStandardMaterial {
           float oil = smoothstep(0.74, 0.92, blotch(flatAt / 1.7 + 40.0)) * smoothstep(0.5, 0.8, blotch(flatAt / 13.0 + 5.0));
           tone *= 1.0 - 0.3 * oil;
         #endif
+        #ifdef SURFACE_AGED
+          tone *= 0.9 + 0.16 * blotch(flatAt / 7.0);
+          if (vWall.x > 9.0 && abs(face.y) < 0.6) {
+            float under = vWall.x - 10.0 - vWall.y;
+            float runs = blotch(vec2(flatAt.x * 1.9, flatAt.y * 0.09)) * 0.6 + blotch(vec2(flatAt.x * 5.3, flatAt.y * 0.2 + 7.0)) * 0.4;
+            // Dark runs below the parapet, and dust thrown up from the street
+            tone *= 1.0 - 0.42 * smoothstep(0.42, 0.8, runs) * (0.25 + 0.75 * exp(-under * 0.35));
+            tone = mix(tone, tone * vec3(0.66, 0.56, 0.47), exp(-max(0.0, vWall.y) * 1.5) * (0.45 + 0.5 * blotch(flatAt * 1.4)));
+          }
+        #endif
         diffuseColor.rgb *= tone;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(roughness * (0.82 + 0.36 * (1.0 - broad)), 0.05, 1.0);
         #ifdef SURFACE_WORN
@@ -86,7 +102,7 @@ export function surface(o: SurfaceOptions): THREE.MeshStandardMaterial {
           normal = normalize(mat3(viewMatrix) * normalize(sT * bump.x + sB * -bump.y + face * bump.z) * faceDirection);
         #endif`);
   };
-  m.customProgramCacheKey = () => `surface-${mixing}-${!!o.normal}-${!!o.worn}`;
+  m.customProgramCacheKey = () => `surface-${mixing}-${!!o.normal}-${!!o.worn}-${!!o.aged}`;
   return m;
 }
 
@@ -110,7 +126,7 @@ export async function citySurfaces(library: Library): Promise<Record<SurfaceName
     bank: surface({ ...of(soil), metres: 4, tint: [2, 3, 2.9], mix: { ...of(granite), metres: 3.5, amount: 0.62, tint: [1.15, 1.2, 1.35] } }),
     paving: surface({ ...of(paving), metres: 2.2, tint: '#c9bfb2' }),
     kerb: surface({ ...of(concrete), metres: 1.8, tint: '#ffffff', vertexColors: true }),
-    plaster: surface({ ...of(plaster), metres: 4.5, vertexColors: true, bumps: 0.6, roughness: 0.93 }),
+    plaster: surface({ ...of(plaster), metres: 4.5, vertexColors: true, bumps: 0.6, roughness: 0.93, aged: true }),
     granite: surface({ ...of(granite), metres: 2.6, tint: '#cfc2b4', roughness: 0.6 }),
     // Paint wears through with the road under it.
     paint: surface({ colour: asphalt![0], metres: 2.1, tint: '#ffffff', roughness: 0.7, material: { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, emissive: '#fff', emissiveIntensity: 0.05 } }),

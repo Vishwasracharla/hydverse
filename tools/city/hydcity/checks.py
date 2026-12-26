@@ -183,7 +183,7 @@ def run(ctx: dict) -> dict:
         ctx["report"]["groundRoadGrades"] = slopes
         # A building must reach down to the ground everywhere and must not sink into the hill.
         floats, deep = [], []
-        for source, _, shape, height, _, base, low in ctx["footprints"]:
+        for source, _, shape, height, _, base, low, _ in ctx["footprints"]:
             v = shapely.get_coordinates(shape.segmentize(6))
             g = terrain.ground(v[:, 0], v[:, 1])
             if g.min() < low - 0.5:

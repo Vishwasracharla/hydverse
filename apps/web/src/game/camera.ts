@@ -24,7 +24,7 @@ const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.
 
 /** Third-person camera. Free orbit on foot, and a spring that settles behind a vehicle. */
 export class FollowCamera {
-  readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.12, 1200);
+  readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.12, 9000);
   /** Clockwise from north. Walking is relative to it. */
   yaw = 0;
   private view: (typeof VIEWS)[number] = 'near';

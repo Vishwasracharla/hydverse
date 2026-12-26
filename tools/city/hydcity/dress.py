@@ -47,42 +47,6 @@ def ribbon(line, half: float):
     return line.buffer(half, cap_style="flat", join_style="mitre", mitre_limit=2)
 
 
-def kind_of(tags: dict, area: float, height: float, seeded: random.Random) -> tuple[str, bool]:
-    """Building type, and whether the source says so."""
-    b, text = tags.get("building", "yes"), " ".join(tags.get(k, "") for k in ("name", "amenity", "shop", "office", "tourism", "leisure")).lower()
-    says = lambda *w: any(x in text for x in w)
-    if b == "construction" or tags.get("construction"):
-        return "construction", True
-    if b == "hospital" or says("hospital", "clinic"):
-        return "hospital", True
-    if b == "hotel" or says("hotel"):
-        return "hotel", True
-    if says("restaurant", "cafe", "fast_food", "bar"):
-        return "restaurant", True
-    if says("mall") or b == "retail":
-        return "shopping", True
-    if b == "office" or says("raheja", "tower", "tech", "company", "office", "corporate"):
-        return ("campus" if area > 3500 and height < 25 else "office"), True
-    if b == "apartments":
-        return ("luxury" if height > 30 else "apartment"), True
-    if b in ("house", "detached", "residential", "bungalow"):
-        return ("house" if area < 350 else "apartment"), True
-    if b == "commercial":
-        return ("office" if height > 14 else "shopping"), True
-    if b in ("roof", "garage", "shed", "kiosk", "hut"):
-        return "shop", True
-    roll = seeded.random()
-    if area < 70:
-        return ("shop" if roll < 0.7 else "house"), False
-    if area < 260:
-        return ("house" if roll < 0.45 else "traditional" if roll < 0.65 else "apartment"), False
-    if area < 700:
-        return ("apartment" if roll < 0.7 else "restaurant" if roll < 0.8 else "shopping"), False
-    if height > 24:
-        return ("office" if roll < 0.55 else "luxury" if roll < 0.85 else "hotel"), False
-    return ("office" if roll < 0.4 else "campus" if roll < 0.6 and area > 2500 else "shopping" if roll < 0.75 else "apartment"), False
-
-
 def heading(rail: list, p: dict) -> list[float]:
     """Direction of the track above a pier."""
     line = min(rail, key=lambda l: l.distance(Point(p["x"], p["z"])))
@@ -472,11 +436,9 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> dict:
     index = STRtree(street_lines)
     buildings, kinds = [], Counter()
     sources = {r["source"]: r["from"] for r in ctx["records"]}
-    for source, tags, shape, height, area, base, lowest in houses:
-        roll = random.Random(source + "kind")
+    for source, tags, shape, height, area, base, lowest, look in houses:
         mark = marks.get(source)
-        kind, sure = kind_of(tags, area, height, roll)
-        kinds[kind] += 1
+        kinds[look["kind"]] += 1
         for p in polygons(shape):
             outline = orient(p.simplify(0.15), 1.0)
             rings = [[[round(x, 2), round(z, 2)] for x, z in ring.coords[:-1]]
@@ -485,7 +447,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> dict:
             near_line = street_lines[int(index.nearest(c))]
             q = near_line.interpolate(near_line.project(c))
             buildings.append({
-                "id": source, "ring": rings[0], "h": round(height, 2), "y": base, "low": lowest, "kind": kind, "tagged": sure, "seed": roll.randrange(1 << 30),
+                "id": source, "ring": rings[0], "h": round(height, 2), "y": base, "low": lowest, **look,
                 "name": tags.get("name"), "street": [round(q.x, 1), round(q.y, 1)], "from": sources[source], **({"te": tags["name:te"]} if "name:te" in tags else {}), **({"landmark": mark["id"]} if mark else {}), **({"courtyards": rings[1:]} if len(rings) > 1 else {}),
             })
     chains = {
