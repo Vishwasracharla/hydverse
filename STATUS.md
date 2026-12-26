@@ -1,6 +1,6 @@
 # HYDverse build record
 
-M0 to M4 are built and measured on the owner's laptop. You can drive a car or motorbike and walk in the real Durgam Cheruvu bridge corridor, alone or with friends in a private room, and talk to people nearby.
+M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but not deployed. You can drive a car or motorbike and walk in the real Durgam Cheruvu bridge corridor, alone or with friends in a private room, and talk to people nearby.
 
 | Milestone | Status | Evidence needed |
 |---|---|---|
@@ -9,14 +9,14 @@ M0 to M4 are built and measured on the owner's laptop. You can drive a car or mo
 | M2 Driving | Simulated laps, browser tests and FPS pass on 2026-12-26. Human playtest pending | Session 3 below |
 | M3 Multiplayer | Automated checks pass on 2026-12-26 with separate browsers on one laptop. Two-device test pending | Session 4 below |
 | M4 Voice | Automated checks pass on 2026-12-26 with a test tone on one laptop. Headphone test between two people and networks pending | Session 5 below |
-| M5 Pilot | Pending | Private tests, deployment and measured capacity |
+| M5 Pilot | Deployment rehearsed and load measured on one laptop on 2026-12-26. Nothing is online. Hosting approval and five pairs pending | Session 6 below |
 | M6 City | Pending | District coverage and regression evidence |
 
 ## Next action
 
 1. Owner: run `pnpm play:lan`, join from a second device with headphones, talk, drive apart and meet again (M3 and M4 gates).
 2. Owner: comment on the handling and confirm the place is recognizable (M1 and M2 gates).
-3. Owner: decide on hosting. Friends on other networks need a public HTTPS server and a TURN relay, which M5 covers.
+3. Owner: approve a server and domain (DEPLOY.md has steps and cost). Then deploy, repeat the load test there, and run PILOT.md with five pairs.
 
 ## Session entry template
 
@@ -242,3 +242,47 @@ Replays: artifacts/replay (local, ignored by git).
 - A block ends when either person leaves the room, because there are no accounts.
 - Buildings do not muffle voices. Firefox and Safari are untested.
 - The refused microphone was imitated, because headless Chromium cannot show the question.
+
+## Session 6: 2026-12-26, M5
+
+**Changed:** apps/server (staging mode, limits, host controls, rides, relay logins, crash notes, warned restarts, load tests), apps/web (rides, host controls, privacy page), deploy (image, HTTPS proxy, relay, rehearsal), DEPLOY.md, PILOT.md.
+
+**Commands and results,** build 0dee850 unless noted
+
+| Command | Result |
+|---|---|
+| pnpm typecheck | Pass |
+| pnpm test | 104 passed, before the two leaving fixes below, which changed only browser code |
+| pnpm map:test, pnpm test:laps | Pass, same |
+| pnpm test:e2e | 17 passed before the fixes. Every spec passed again after them, run in groups |
+| pnpm test:voice | 2 passed |
+| pnpm rehearse 0dee850 older | 9 checks passed |
+| pnpm bench | Pass, single player: median 59.9 FPS, p95 16.7 ms, slowest 16.8 ms, no hitches |
+
+**Rehearsal:** the real image, HTTPS proxy and voice relay in Docker on this laptop. It checked the invite address, voice through the relay alone, refused requests from other sites, hidden operator figures, the restart warning, rollback in 23 s, and logs free of names and codes.
+
+**Driving load,** 10 s at each size, laptop
+
+| Players | Room step p95 | Server, share of one core | Traffic per player |
+|---|---|---|---|
+| 2 | 0.58 ms | 5.2% | 5.8 KB/s |
+| 5 | 0.63 ms | 5.2% | 8.9 KB/s |
+| 10 | 0.63 ms | 7.9% | 10.9 KB/s |
+| 20 | 0.63 ms | 11.1% | 11.3 KB/s |
+
+Memory was 281 to 293 MB. Nobody was disconnected.
+
+**Voice load,** a test tone in real browsers: media used 0.5, 1.0, 1.7 and 3.5% of a core with 2, 5, 10 and 20 clients. A listener received up to 74 kbit/s. No packets were lost. Evidence: artifacts/load (local). The cap is set to 20 players, the highest tested.
+
+**Fixed on the way**
+
+- Leaving a room could crash the page if one more server message arrived. Closing voice twice also raised an error. Crash notes found the first and a new test the second.
+- The relay refuses to forward to its own address, so it now runs on a separate one.
+
+**Limitations and unresolved tests**
+
+- Nothing has run on a public server, a real certificate or a real network with packet loss.
+- Load tests ran for seconds with clients and server on one machine. Long sessions are untested.
+- The relay has no TLS on port 443, so very strict networks may still block voice.
+- The published relay port was not exercised, because the rehearsal reaches the relay directly.
+- OpenStreetMap licence terms need the owner's review before the map is shared.

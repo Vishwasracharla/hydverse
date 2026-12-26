@@ -39,9 +39,13 @@ pnpm play:lan            # builds the game and lets devices on your Wi-Fi in
 
 A room holds 8 people and is not listed anywhere, so only people with the code can join. Invites work for 6 hours. If someone loses their connection, their seat is kept for 20 seconds, and reloading the page also returns them to it. An empty room closes.
 
-`pnpm play` is the same but accepts only this computer. Neither is meant for the internet: there is no hosting yet. `PORT`, `VOICE_PORT`, `MAX_ROOMS` and `INVITE_MINUTES` can be set as environment variables. `/health` reports open rooms and server step time.
+`pnpm play` is the same but accepts only this computer. Neither is meant for the internet. For that see [DEPLOY.md](DEPLOY.md); nothing is online yet. `PORT`, `VOICE_PORT`, `MAX_ROOMS` and `INVITE_MINUTES` can be set as environment variables. `/health` says whether the server is up, and `/stats` reports rooms and step time.
 
 The server decides every position, seat and recovery. Browsers send only key presses and camera direction. If the page and server were built from different code or maps, joining is refused with a message to refresh.
+
+### Rides and host controls
+
+The person who opened the room is the host. The host can click the map (M) to set a destination. Everyone sees a beacon and how many have arrived, and can still drive anywhere. In **Room**, the host can remove someone, which also stops new people joining until the host allows it again.
 
 ### Voice
 
@@ -61,11 +65,15 @@ pnpm map:test
 pnpm test:laps           # five simulated laps in each vehicle
 pnpm test:e2e            # behaviour only, not performance
 pnpm test:voice          # real browsers and a test tone through the voice server, about 45 s
+pnpm load:drive          # server load with 2, 5, 10 and 20 players
+pnpm load:voice          # the same for voice
 pnpm build
 pnpm bench               # 105 s in installed Chrome, saves to artifacts/bench
 ```
 
 Keep the Chrome window visible during `pnpm bench`. Change one setting at a time with `--resolution=960x540`, `--distance=300`, `--materials=flat` or `--scale=0.8`. The in-game **Run benchmark** button does the same drive in any browser and exports the result as JSON.
+
+To test a release as it would run online, run `deploy/build.sh`, then `pnpm rehearse <release>`. Both need Docker. [PILOT.md](PILOT.md) is the test sheet for friends.
 
 ## Map
 
