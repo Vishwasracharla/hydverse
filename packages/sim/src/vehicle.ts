@@ -174,8 +174,8 @@ export class Vehicle {
       brake = 1;
     }
     if (!onRoad && this.speed > OFF_ROAD_SPEED) brake = Math.max(brake, 7);
-    // An empty vehicle stays parked.
-    if (input === null) brake = 14;
+    // An empty vehicle stays parked, and a stopped one does not roll down a hill.
+    if (input === null || (throttle === 0 && Math.abs(this.speed) < 0.8)) brake = 14;
 
     const grip = Math.atan((2 * spec.axle * spec.lateral) / Math.max(1, this.speed * this.speed));
     const target = clamp(input?.steer ?? 0, -1, 1) * Math.min(spec.maxSteer, grip);

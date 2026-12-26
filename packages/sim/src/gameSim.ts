@@ -16,6 +16,8 @@ export interface TileProvider {
   /** Whether the map holds a tile. Missing means every tile inside the bounds. */
   has?(tx: number, tz: number): boolean;
   solids(tx: number, tz: number): Partial<Record<SolidLayer, Float32Array>> | null;
+  /** Height of the natural ground. Missing means level ground at zero. */
+  ground?(x: number, z: number): number;
 }
 
 export interface Spawn { x: number; y: number; z: number; heading: number }
@@ -27,9 +29,11 @@ export const PLAYER_CENTRE = RADIUS + HALF_HEIGHT;
 const NEAR = 170;
 const FAR = 420;
 const REACH = 1.6;
-/** Below this without a road nearby is the lake, not an underpass. */
-const SUNK = -3;
-const BOTTOM = -15;
+/** This far below the ground without a road nearby is the lake, not an underpass. */
+const SUNK = 3;
+const BOTTOM = 15;
+/** Half the height of the walls at the edge of the map. The ground varies by about 100 m. */
+const EDGE = 250;
 const GRAVITY = 14;
 
 /** People pass through each other and are never hit by vehicles. */
@@ -97,7 +101,7 @@ export class GameSim {
     this.walker.setApplyImpulsesToDynamicBodies(false);
     const { minX, maxX, minZ, maxZ } = provider.bounds;
     const wall = (x: number, z: number, hx: number, hz: number) =>
-      this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 60, hz).setTranslation(x, 0, z).setFriction(0));
+      this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, EDGE, hz).setTranslation(x, 0, z).setFriction(0));
     const [cx, cz, hx, hz] = [(minX + maxX) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxZ - minZ) / 2];
     wall(minX - 1, cz, 1.5, hz + 3);
     wall(maxX + 1, cz, 1.5, hz + 3);
@@ -194,7 +198,7 @@ export class GameSim {
     if (!has) return [];
     return [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => !this.provider.has!(tx + dx!, tz + dz!)).map(([dx, dz]) => {
       const [hx, hz] = dx ? [1.5, s / 2 + 3] : [s / 2 + 3, 1.5];
-      return this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 60, hz)
+      return this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, EDGE, hz)
         .setTranslation((tx + 0.5) * s + dx! * (s / 2 + 1), 0, (tz + 0.5) * s + dz! * (s / 2 + 1)).setFriction(0));
     });
   }
@@ -400,7 +404,8 @@ export class GameSim {
   }
 
   private lost({ x, y, z }: RAPIER.Vector): boolean {
-    return y < SUNK && (y < BOTTOM || !this.roads.nearest(x, y, z));
+    const depth = (this.provider.ground?.(x, z) ?? 0) - y;
+    return depth > SUNK && (depth > BOTTOM || !this.roads.nearest(x, y, z));
   }
 
   private recover(p: Player): void {

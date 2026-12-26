@@ -35,7 +35,10 @@
     }
   ],
   "knownGaps": [
-    "The ground is flat. The real surface here varies by tens of metres. Every deck, ramp, underpass and water height is hand-authored.",
+    "The ground follows a 30 m elevation model of the bare surface, smoothed to 16 m triangles and adjusted so that roads can be driven. It misses small banks, walls and steps, and is typically within 2 m of the model, not of a survey.",
+    "No source gives the height of a road deck. Every flyover, ramp, underpass and bridge height is hand-authored above or below the real ground.",
+    "Lake levels come from a satellite surface model and change with the season.",
+    "Buildings on a slope get a plain base wall. Real plots are often terraced.",
     "Building heights are read from a 2023 satellite estimate where there is one. It reads tall towers too low. The rest are guesses from footprint size.",
     "Building outlines added from Google and Microsoft were traced by software and can include sheds or miss joined houses.",
     "Almost no road has a width tag. Widths come from lane counts or road class, limited by the measured gap between the two sides of a divided road.",
@@ -77,5 +80,13 @@
     "license": "ODbL 1.0",
     "attribution": "© OpenStreetMap contributors, Overture Maps Foundation, Google Open Buildings, Microsoft",
     "heights": "Google Open Buildings 2.5D Temporal, 2023. We have leveraged Copernicus Sentinel data (2016-2023) processed by the European Space Agency."
+  },
+  "elevationSource": {
+    "file": "elevation.json.gz",
+    "name": "GEDTM30 v1.3.1 ground model, about 30 m",
+    "url": "https://zenodo.org/records/25388087",
+    "license": "CC BY 4.0",
+    "attribution": "GEDTM30, OpenLandMap and OpenGeoHub",
+    "lakeLevels": "Copernicus DEM GLO-30"
   }
 }

@@ -5,5 +5,6 @@ export * from './gameSim';
 export * from './syntheticTrack';
 export * from './mapData';
 export * from './roadIndex';
+export * from './relief';
 export * from './routeDriver';
 export * from './layout';

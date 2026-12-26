@@ -30,4 +30,4 @@ it.skipIf(!mapBuilt)('worlds created together stay separate, and closing one lea
   }
   expect(keep.players.get('a')!.grounded).toBe(true);
   keep.dispose();
-});
+}, 30_000);

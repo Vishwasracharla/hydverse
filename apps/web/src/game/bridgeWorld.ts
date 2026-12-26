@@ -1,5 +1,5 @@
 import {
-  MAP_FORMAT, RoadIndex, SOLID_LAYERS, readLayer, type MapManifest, type RoadGraph, type RoutePoint, type TileEntry, type TileProvider,
+  MAP_FORMAT, Relief, RoadIndex, SOLID_LAYERS, readLayer, type MapManifest, type RoadGraph, type RoutePoint, type TileEntry, type TileProvider,
 } from '@hydverse/sim';
 import * as THREE from 'three';
 import type { Visuals } from '../visual/visuals';
@@ -16,14 +16,13 @@ const isDrawn = (name: string): name is LayerName => name in COLORS;
 
 /** Beyond this, tiles use plain walls and no road paint. */
 const DETAIL_DISTANCE = 380;
-/** Barrier shapes above this height are the plain bridge towers. */
-const TOWER_BASE = 15;
 const LOOK_AHEAD_SECONDS = 4;
 
 export interface BridgeData {
   base: string;
   manifest: MapManifest;
   graph: RoadGraph;
+  relief: Relief | null;
 }
 
 /** Returns null when the map has not been built. Throws when it is present but unusable. */
@@ -32,11 +31,13 @@ export async function loadBridge(base = `${import.meta.env.BASE_URL}maps/hyd-bri
   // Development servers answer unknown paths with the page itself.
   if (!head.ok || !head.headers.get('content-type')?.includes('json')) return null;
   const manifest = (await head.json()) as MapManifest;
-  const response = await fetch(`${base}graph.json?v=${manifest.mapHash.slice(0, 12)}`);
-  if (!response.ok) throw new Error(`Map file graph.json is missing (${response.status}).`);
-  const graph = (await response.json()) as RoadGraph;
   if (manifest.format !== MAP_FORMAT) throw new Error('The map was built by a different version. Run pnpm map:build again.');
-  return { base, manifest, graph };
+  const version = `?v=${manifest.mapHash.slice(0, 12)}`, { terrain } = manifest;
+  const [response, heights] = await Promise.all([fetch(`${base}graph.json${version}`), terrain && fetch(`${base}${terrain.file}${version}`)]);
+  if (!response.ok) throw new Error(`Map file graph.json is missing (${response.status}).`);
+  if (heights && !heights.ok) throw new Error(`Map file ${terrain!.file} is missing (${heights.status}).`);
+  const graph = (await response.json()) as RoadGraph;
+  return { base, manifest, graph, relief: heights && new Relief(terrain!, new Int16Array(await heights.arrayBuffer())) };
 }
 
 /** One floor of a generic facade. The bottom-left corner is plain wall, which roofs sample. */
@@ -59,6 +60,20 @@ function facadeTexture(): THREE.Texture {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;
+}
+
+/** Layers that lie on the ground and take its rounded shading, so its triangles do not show. */
+const LYING = new Set<LayerName>(['ground', 'park', 'road']);
+
+function smoothNormals(p: Float32Array, x: number, z: number, relief: Relief): THREE.BufferAttribute {
+  const n = new Float32Array(p.length);
+  for (let i = 0; i < p.length; i += 3) {
+    const [east, south] = relief.slope(x + p[i]!, z + p[i + 2]!), l = Math.hypot(east, 1, south);
+    n[i] = -east / l;
+    n[i + 1] = 1 / l;
+    n[i + 2] = -south / l;
+  }
+  return new THREE.BufferAttribute(n, 3);
 }
 
 interface LoadedTile {
@@ -94,7 +109,7 @@ export class BridgeWorld implements World {
   constructor(private readonly data: BridgeData, startMetres = 0, route = 'loop') {
     const { manifest, graph } = data;
     this.mapHash = manifest.mapHash;
-    this.finish = { base: data.base, hash: manifest.mapHash, tileSize: manifest.tileSize, waterY: manifest.waterY };
+    this.finish = { base: data.base, hash: manifest.mapHash, tileSize: manifest.tileSize, waterY: manifest.waterY, relief: data.relief };
     this.graph = graph;
     this.meetingPoint = manifest.meetingPoint;
     this.halfDiagonal = (manifest.tileSize * Math.SQRT2) / 2;
@@ -106,6 +121,7 @@ export class BridgeWorld implements World {
       (tile, buffer) => this.waiting.push({ tile, buffer }),
       (tile) => this.drop(tile),
     );
+    const { relief } = data;
     const s = manifest.tileSize;
     const xs = manifest.tiles.map((t) => t.x);
     const zs = manifest.tiles.map((t) => t.z);
@@ -113,6 +129,7 @@ export class BridgeWorld implements World {
       tileSize: s,
       bounds: { minX: Math.min(...xs) * s, maxX: (Math.max(...xs) + 1) * s, minZ: Math.min(...zs) * s, maxZ: (Math.max(...zs) + 1) * s },
       has: (tx, tz) => this.store.has(tx, tz),
+      ...(relief ? { ground: (x: number, z: number) => relief.height(x, z) } : {}),
       solids: (tx, tz) => {
         const loaded = this.store.get(tx, tz);
         if (!loaded) return null;
@@ -137,17 +154,19 @@ export class BridgeWorld implements World {
   }
 
   private meetingMarker(): THREE.Object3D {
-    const { x, z } = this.data.manifest.meetingPoint;
+    const { x, y, z } = this.data.manifest.meetingPoint;
+    const [east, south] = this.data.relief?.slope(x, z) ?? [0, 0];
     const marker = new THREE.Group();
     const material = new THREE.MeshBasicMaterial({ color: '#f0a04b' });
     const ring = new THREE.Mesh(new THREE.RingGeometry(3.4, 4, 40).rotateX(-Math.PI / 2), material);
-    ring.position.y = 0.06;
+    ring.position.y = 0.1;
+    ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-east, 1, -south).normalize());
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 5, 8), material);
     post.position.y = 2.5;
     const flag = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), material);
     flag.position.y = 5.6;
     marker.add(ring, post, flag);
-    marker.position.set(x, 0, z);
+    marker.position.set(x, y, z);
     return marker;
   }
 
@@ -159,7 +178,7 @@ export class BridgeWorld implements World {
     const at = new THREE.Object3D();
     cuts.forEach((c, i) => {
       for (const row of [0, 1]) {
-        at.position.set(c.x + c.in[0] * 1.2, (c.y ?? 0) + 0.55 + row * 0.5, c.z + c.in[1] * 1.2);
+        at.position.set(c.x + c.in[0] * 1.2, c.y + 0.55 + row * 0.5, c.z + c.in[1] * 1.2);
         at.rotation.y = Math.atan2(c.in[0], c.in[1]);
         at.scale.set(width.get(c.way) ?? 6, 0.3, 0.12);
         at.updateMatrix();
@@ -187,7 +206,8 @@ export class BridgeWorld implements World {
       geometry.setAttribute('position', new THREE.BufferAttribute(layer.positions, 3));
       if (layer.uvs) geometry.setAttribute('uv', new THREE.BufferAttribute(layer.uvs, 2));
       if (layer.colors) geometry.setAttribute('color', new THREE.BufferAttribute(layer.colors, 4, true));
-      geometry.computeVertexNormals();
+      if (LYING.has(name) && this.data.relief) geometry.setAttribute('normal', smoothNormals(layer.positions, group.position.x, group.position.z, this.data.relief));
+      else geometry.computeVertexNormals();
       const mesh = new THREE.Mesh(geometry, this.materials.get(name));
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
@@ -252,7 +272,11 @@ export class BridgeWorld implements World {
         mesh.userData.trimmed = true;
         const p = mesh.geometry.getAttribute('position');
         const keep: number[] = [];
-        for (let i = 0; i < p.count; i += 3) if (Math.max(p.getY(i), p.getY(i + 1), p.getY(i + 2)) < TOWER_BASE) keep.push(i, i + 1, i + 2);
+        const { x, z } = t.group.position;
+        // The plain bridge towers are the only tall pieces close to a tower's position.
+        const tower = (i: number) => this.data.manifest.pylons.some((q) => Math.hypot(q.x - x - p.getX(i), q.z - z - p.getZ(i)) < 6)
+          && Math.max(p.getY(i), p.getY(i + 1), p.getY(i + 2)) - Math.min(p.getY(i), p.getY(i + 1), p.getY(i + 2)) > 8;
+        for (let i = 0; i < p.count; i += 3) if (!tower(i)) keep.push(i, i + 1, i + 2);
         mesh.geometry.setIndex(keep);
       }
     }

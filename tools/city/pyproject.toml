@@ -2,12 +2,12 @@
 name = "hydcity"
 version = "0.1.0"
 requires-python = ">=3.10"
-dependencies = ["mapbox-earcut", "matplotlib", "numpy", "pyproj", "shapely>=2.1"]
+dependencies = ["mapbox-earcut", "matplotlib", "numpy", "pyproj", "scipy", "shapely>=2.1"]
 
 [dependency-groups]
 dev = ["pytest"]
 # Only for the region-wide data audit and merge
-regional = ["duckdb", "geopandas", "pyarrow", "rasterio", "scipy"]
+regional = ["duckdb", "geopandas", "pyarrow", "rasterio"]
 
 [build-system]
 requires = ["hatchling"]

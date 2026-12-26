@@ -354,6 +354,21 @@ class Chain:
     lanes: int
     has_median: bool
     covered: tuple[float, float] | None = None  # Chainage where the ground carries on above an underpass
+    rel: np.ndarray = None  # Authored height above the surface it rises from. heights is absolute once settled.
+    left_y: np.ndarray = None
+    right_y: np.ndarray = None
+
+    def __post_init__(self):
+        self.rel = self.heights
+        self.left_y = self.right_y = self.heights
+
+    def settle(self, terrain) -> None:
+        """Turns heights above the surface into absolute ones, for the middle and both edges."""
+        at = lambda p: self.rel + terrain.rise(p[:, 0], p[:, 1], self.rel)
+        self.heights, self.left_y, self.right_y = at(self.points), at(self.left), at(self.right)
+
+    def rel_at(self, x: float, z: float) -> float:
+        return float(np.interp(self.line.project(Point(x, z)), self.s, self.rel))
 
     @cached_property
     def footprint(self) -> Polygon:

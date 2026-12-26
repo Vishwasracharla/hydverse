@@ -8,6 +8,9 @@ export interface Footprint {
   ring: [number, number][];
   courtyards?: [number, number][][];
   h: number;
+  /** Height of the ground floor, and of the lowest ground at the walls */
+  y: number;
+  low: number;
   kind: Kind;
   tagged: boolean;
   seed: number;
@@ -116,17 +119,20 @@ export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }
   const front = sides.reduce((a, w) => (w.length * Math.max(0, facing(w)) > a.length * Math.max(0, facing(a)) ? w : a));
   const parapet = b.kind === 'construction' ? 0 : 0.95;
   const signAt = Math.floor(roll() * 12);
+  const down = b.low - b.y - 0.6; // Walls reach the ground all round on a slope.
   let shops = 0;
 
   for (const w of sides) {
     const L = w.length;
     const street = w === front || (facing(w) > 0.5 && L > 6);
     if (b.kind === 'construction') {
+      out.wall.quad(w.at(0, down, -0.02), w.at(L, down, -0.02), w.at(L, 0, -0.02), w.at(0, 0, -0.02), rgb('#8f897f'));
       frameOnly(w, floors, fh, out, roll);
       continue;
     }
     // Plinth, wall and parapet
     out.wall.quad(w.at(0, 0, 0), w.at(L, 0, 0), w.at(L, b.h + parapet, 0), w.at(0, b.h + parapet, 0), wallColour);
+    out.wall.quad(w.at(0, down, 0), w.at(L, down, 0), w.at(L, 0, 0), w.at(0, 0, 0), shade(wallColour, 0.55));
     out.wall.quad(w.at(L, b.h, -0.2), w.at(0, b.h, -0.2), w.at(0, b.h + parapet, -0.2), w.at(L, b.h + parapet, -0.2), shade(wallColour, 0.8));
     out.wall.quad(w.at(0, b.h + parapet, 0), w.at(L, b.h + parapet, 0), w.at(L, b.h + parapet, -0.2), w.at(0, b.h + parapet, -0.2), white);
     if (L > 1) out.wall.box(w, 0, L, 0, 0.5, 0, 0.06, shade(wallColour, 0.55), 'bu');
@@ -172,7 +178,7 @@ export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }
   for (const ring of b.courtyards ?? []) {
     for (const side of walls(ring) as Wall[]) {
       const end = side.length;
-      out.wall.quad(side.at(end, 0, 0), side.at(0, 0, 0), side.at(0, b.h, 0), side.at(end, b.h, 0), shade(wallColour, 0.76));
+      out.wall.quad(side.at(end, down, 0), side.at(0, down, 0), side.at(0, b.h, 0), side.at(end, b.h, 0), shade(wallColour, 0.76));
     }
   }
   roof(b, out, roofs, floors, fh, wallColour, white, accent, s, roll);
@@ -371,10 +377,10 @@ function boundary(front: Wall, b: Footprint, out: BuildingMeshes, wall: RGB, acc
   const c = shade(wall, 0.9);
   for (const [u0, u1] of [[0, at], [at + gate, L]] as const) {
     if (u1 - u0 < 0.5) continue;
-    out.wall.box(front, u0, u1, 0, 1.45, w, w + 0.18, c, 'u');
+    out.wall.box(front, u0, u1, -1.2, 1.45, w, w + 0.18, c, 'u');
     out.trim.box(front, u0 - 0.04, u1 + 0.04, 1.45, 1.55, w - 0.05, w + 0.23, rgb('#d8d2c5'), 'u');
   }
-  for (const u of [at, at + gate]) out.trim.box(front, u - 0.2, u + 0.2, 0, 1.85, w - 0.1, w + 0.28, accent, 'u');
+  for (const u of [at, at + gate]) out.trim.box(front, u - 0.2, u + 0.2, -1.2, 1.85, w - 0.1, w + 0.28, accent, 'u');
   for (let u = at + 0.3; u < at + gate - 0.2; u += 0.16) out.fine.box(front, u, u + 0.03, 0.12, 1.5, w + 0.06, w + 0.1, rgb('#22262a'), 'btu');
   out.fine.box(front, at + 0.2, at + gate - 0.2, 1.45, 1.52, w + 0.04, w + 0.12, rgb('#22262a'));
   out.fine.box(front, at + 0.2, at + gate - 0.2, 0.1, 0.17, w + 0.04, w + 0.12, rgb('#22262a'));

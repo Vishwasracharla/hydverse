@@ -1,6 +1,11 @@
 {
-  "note": "Hand-authored corrections keyed by OpenStreetMap way ID. Every height here is an estimate in metres above flat ground.",
+  "note": "Hand-authored corrections keyed by OpenStreetMap way ID. Every height here is an estimate in metres above the surface the road rises from, except waterLevels.",
   "waterY": -6,
+  "waterLevels": {
+    "way/28131043": 555.5, "relation/1988398": 558.5, "relation/1988401": 546.0, "way/661188648": 556.5, "way/90770155": 576.0,
+    "way/113164557": 559.0, "way/117035111": 569.0, "way/661197361": 566.0, "way/867988036": 596.5
+  },
+  "waterLevelsFrom": "Metres above sea level (EGM2008). Copernicus GLO-30 levels water surfaces, so this is its median inside each mapped lake.",
   "chains": [
     {
       "id": "cable-bridge-east", "ways": [1201412882, 852586032, 852586034],

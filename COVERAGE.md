@@ -27,6 +27,7 @@ See GEOGRAPHIC_ACCURACY.md for measured checks and HYDERABAD_DATA_AUDIT.md for a
 |---|---|---|
 | Road position and connections | All 9,825 road pieces, one-way rules and 10 turn bans. Another 9 bans run along a connecting road and are not enforced | None |
 | Which road passes over which | All crossings. The order at Gachibowli Junction is confirmed by press reports | None |
+| Ground height | A 30 m satellite ground model. The game's ground differs from it by 1.5 m on average (root mean square) and by up to 17 m beside cuttings and steep roads | Shape between the 30 m points |
 | Heights of flyovers and underpasses | None | All 25 decks, set by hand and checked for clearance and slope |
 | Road widths | 869 pieces, nearly all from lane counts, and 133 limited by the measured gap to the opposite side | 8,027 pieces from road type, and 796 local streets narrowed to fit between mapped buildings |
 | Building outlines | 28,854 buildings: 14,904 from OpenStreetMap and 13,950 added from Google and Microsoft. 5,068 were trimmed and 769 left out where estimated road widths overlap them | |

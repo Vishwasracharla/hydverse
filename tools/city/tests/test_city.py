@@ -192,7 +192,7 @@ def test_added_buildings_never_overlap_mapped_ones():
         {"id": "google/c", "h": [6, "estimated"], "ring": ring(-160, -160, -140, -140)},
     ]}
     ctx = compile_map(ELEMENTS, CONFIG, FIXES, merged)
-    shapes = {source: shape for source, _, shape, _, _ in ctx["footprints"]}
+    shapes = {source: shape for source, _, shape, *_ in ctx["footprints"]}
     assert set(shapes) == {"relation/70", "google/a", "google/c"}
     assert shapes["google/a"].intersection(shapes["relation/70"]).area == pytest.approx(0, abs=1e-6)
     assert {r["source"]: (r["height"], r["from"]) for r in ctx["records"]}["relation/70"] == (17.5, "satellite")

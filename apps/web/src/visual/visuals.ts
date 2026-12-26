@@ -1,4 +1,4 @@
-import type { VehicleKind } from '@hydverse/sim';
+import type { Relief, VehicleKind } from '@hydverse/sim';
 import * as THREE from 'three';
 import type { VehicleModel } from '../game/models';
 import { District } from './district';
@@ -39,7 +39,7 @@ export class Visuals {
     scene.add(this.sky.root, this.beam, this.beam.target);
   }
 
-  static async load(renderer: THREE.WebGLRenderer, scene: THREE.Scene, quality: QualityName, time: TimeOfDay, map: { base: string; hash: string; tileSize: number; waterY: number } | null, distance: number, start: readonly [number, number] = [0, 0]): Promise<Visuals> {
+  static async load(renderer: THREE.WebGLRenderer, scene: THREE.Scene, quality: QualityName, time: TimeOfDay, map: { base: string; hash: string; tileSize: number; waterY: number; relief: Relief | null } | null, distance: number, start: readonly [number, number] = [0, 0]): Promise<Visuals> {
     const v = new Visuals(renderer, scene, quality);
     try {
       const q = QUALITY[quality];
@@ -48,7 +48,7 @@ export class Visuals {
       v.surfaces = surfaces;
       v.water = waterMaterial(v.clock);
       v.facade = facadeMaterial(v.night, q.anisotropy);
-      if (map) v.district = await District.load(v.library, map.base, map.hash, map.tileSize, surfaces, q, map.waterY);
+      if (map) v.district = await District.load(v.library, map.base, map.hash, map.tileSize, surfaces, q, map.waterY, map.relief);
       if (v.district) {
         await v.district.preload(...start);
         scene.add(v.district.root);
@@ -184,7 +184,10 @@ export function facadeMaterial(night: { value: number }, anisotropy: number): TH
         vec2 bay = vec2(abs(vMapUv.x), vMapUv.y) * 4.0;
         vec2 localBay = fract(bay);
         float officeMask = 0.0;
-        if (vMapUv.x < 0.0) {
+        if (vMapUv.y < -0.0005) {
+          // Below the ground floor: the base that reaches down a slope.
+          diffuseColor.rgb = vec3(0.42, 0.39, 0.35);
+        } else if (vMapUv.x < 0.0) {
           vec2 edge = min(localBay, 1.0 - localBay);
           float pane = abs(localBay.x - 0.5);
           float aa = clamp(fwidth(bay.x), 0.002, 0.15);

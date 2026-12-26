@@ -35,6 +35,6 @@ Distances are the shortest legal way in the full regional road network, and the 
 
 ## Known to be wrong
 
-- The ground is flat. A resident will miss the slopes.
+- Slopes come from a 30 m ground model. Hills and dips are there, but small banks, retaining walls and steps are not. Flyover heights are estimates.
 - Fronts of buildings are generated, except for the models in `maps/hyd-bridge/landmarks.json`.
 - Junction islands and turning lanes are only as detailed as the source.

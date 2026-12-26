@@ -53,12 +53,12 @@ export function billboardParts(i: number, metal: THREE.MeshStandardMaterial, she
 }
 
 /** Sagging cables between poles */
-export function wires(spans: readonly (readonly [number, number, number, number])[]): THREE.LineSegments {
+export function wires(spans: readonly (readonly [number, number, number, number, number, number])[]): THREE.LineSegments {
   const p: number[] = [];
-  for (const [ax, az, bx, bz] of spans) {
+  for (const [ax, ay, az, bx, by, bz] of spans) {
     const l = Math.hypot(bx - ax, bz - az), [nx, nz] = [-(bz - az) / l, (bx - ax) / l];
     for (const [off, y] of [[-0.85, 8.4], [0, 8.4], [0.85, 8.4], [-0.6, 7.7], [0.6, 7.7]] as const) {
-      const at = (t: number) => [ax + (bx - ax) * t + nx * off, y - Math.sin(t * Math.PI) * (0.55 + (off + 1) * 0.12), az + (bz - az) * t + nz * off];
+      const at = (t: number) => [ax + (bx - ax) * t + nx * off, ay + (by - ay) * t + y - Math.sin(t * Math.PI) * (0.55 + (off + 1) * 0.12), az + (bz - az) * t + nz * off];
       for (let k = 0; k < 8; k++) p.push(...at(k / 8), ...at((k + 1) / 8));
     }
   }

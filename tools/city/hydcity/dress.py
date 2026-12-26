@@ -19,6 +19,7 @@ from shapely.strtree import STRtree
 
 from .mesh import fill, polygons
 from .roads import MAJOR
+from .terrain import SHORE
 
 KERB = 0.15
 FOOTPATH = 2.4
@@ -40,10 +41,9 @@ def flat(tris: np.ndarray) -> list[int]:
     return np.round(tris.reshape(-1) * 100).astype(int).tolist()
 
 
-def ribbon(line, half: float, y: float) -> np.ndarray:
-    """Flat strip along a line."""
-    strip = line.buffer(half, cap_style="flat", join_style="mitre", mitre_limit=2)
-    return fill(strip, y)
+def ribbon(line, half: float):
+    """Strip along a line."""
+    return line.buffer(half, cap_style="flat", join_style="mitre", mitre_limit=2)
 
 
 def kind_of(tags: dict, area: float, height: float, seeded: random.Random) -> tuple[str, bool]:
@@ -106,6 +106,7 @@ def dress(ctx: dict, folder: Path, registry: dict) -> None:
 
 
 def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
+    terrain = ctx["terrain"]
     s = ctx["config"]["tileSize"]
     zone = box(t["minX"] * s, t["minZ"] * s, (t["maxX"] + 1) * s, (t["maxZ"] + 1) * s)
     around = zone.buffer(30, join_style="mitre")
@@ -133,7 +134,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
     path = major.buffer(FOOTPATH, quad_segs=3).difference(unary_union([roads, low.buffer(0.4), lake.buffer(0.6), built.buffer(0.15)]))
     path = path.buffer(-0.45, quad_segs=2).buffer(0.45, quad_segs=2).intersection(zone)  # Drops slivers.
     path = unary_union([p for p in polygons(path) if p.area > 9])
-    meshes: dict[str, dict] = {"footpath": {"p": flat(fill(path, KERB))}}
+    meshes: dict[str, dict] = {"footpath": {"p": flat(terrain.drape(path, KERB))}}
 
     kerb, colour = [], []
     for p in polygons(path):
@@ -146,7 +147,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
                 # One-metre pieces beside streets, for the paint. Longer ones where the edge is straight and plain.
                 j = i + 1
                 if roads.distance(Point(*pts[i])) > 0.9:
-                    while j < min(n, i + 6) and LineString([pts[i], pts[j + 1 if j < n else j]]).distance(Point(*pts[j])) < 0.03:
+                    while j < min(n, i + 4) and LineString([pts[i], pts[j + 1 if j < n else j]]).distance(Point(*pts[j])) < 0.03:
                         j += 1
                 a, b, i = pts[i], pts[j], j
                 d = (b - a) / max(1e-6, np.linalg.norm(b - a))
@@ -155,7 +156,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
                 paint = roads.distance(Point(*mid)) < 0.35
                 h, w = KERB + 0.03, 0.2
                 A, B, C, D = a, b, b + inward * w, a + inward * w
-                v = lambda q, y: [q[0], y, q[1]]
+                v = lambda q, y: [q[0], y + terrain.ground(q[0], q[1]), q[1]]
                 # Outer face, top, and a low inner face
                 kerb += [[v(A, 0), v(A, h), v(B, h)], [v(A, 0), v(B, h), v(B, 0)], [v(A, h), v(D, h), v(C, h)], [v(A, h), v(C, h), v(B, h)]]
                 colour += [(1 + j % 2) if paint else 0] * 4
@@ -163,7 +164,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
 
     # Solid edge lines, broken where side roads join because the roads are merged first.
     inner = roads.buffer(-0.32, quad_segs=3)
-    white = [ribbon(g, 0.06, 0.035) for g in lines(inner.boundary.intersection(major.buffer(0.1)).intersection(zone)) if g.length > 4]
+    white = [ribbon(g, 0.06) for g in lines(inner.boundary.intersection(major.buffer(0.1)).intersection(zone)) if g.length > 4]
     # Zebra crossings and stop lines before junctions of main streets.
     at = defaultdict(list)
     for e in ground:
@@ -175,9 +176,9 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
         r = np.array([-d[1], d[0]])
         crossings.append(Point(*p))
         for k in np.arange(-e.width / 2 + 0.6, e.width / 2 - 0.4, 1.0):
-            zebra.append(ribbon(LineString([p + r * k - d * 1.5, p + r * k + d * 1.5]), 0.25, 0.04))
+            zebra.append(ribbon(LineString([p + r * k - d * 1.5, p + r * k + d * 1.5]), 0.25))
         if stop:
-            zebra.append(ribbon(LineString([p + d * 3.2 - r * (e.width / 2 - 0.5), p + d * 3.2 + r * (e.width / 2 - 0.5)]), 0.16, 0.04))
+            zebra.append(ribbon(LineString([p + d * 3.2 - r * (e.width / 2 - 0.5), p + d * 3.2 + r * (e.width / 2 - 0.5)]), 0.16))
 
     # Crossings the source records come first. The rest are placed before junctions and are estimates.
     for x, z in mapped["crossing"]:
@@ -206,10 +207,11 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
             if clear.intersection(roads).length > e.width + 1.6:
                 continue  # A wide mouth, not a plain street.
             stripes(e, p, d, True)
-    meshes["paint"] = {"p": flat(np.concatenate([np.zeros((0, 3, 3)), *white, *zebra]))}
+    meshes["paint"] = {"p": flat(np.concatenate([terrain.drape(white, 0.035), terrain.drape(zebra, 0.045)]))}
 
     # The lake bed slopes down from the shore instead of dropping as a wall.
-    shore, steps = [], [(0, 0.0), (1.2, -0.7), (3.4, -2.6), (6.5, -4.9), (10, -7.2)]
+    shore = []
+    steps = [(0, 0.0), (1.2, -0.7), (3.4, -2.6), (6.5, -4.9), (10, -7.2)] if terrain.flat else [(0, SHORE), (1.4, 0.05), (3.4, -0.7), (6.5, -1.6), (10, -2.6)]
     for (d0, y0), (d1, y1) in zip(steps, steps[1:]):
         band = lake.buffer(-d0, quad_segs=2).difference(lake.buffer(-d1, quad_segs=2)).intersection(zone).segmentize(6)
         tris = fill(band, 0)
@@ -219,14 +221,16 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
                 k = min(1, max(0, (edge.distance(Point(v[0], v[2])) - d0) / (d1 - d0)))
                 bump = 0.35 * math.sin(v[0] * 0.7) * math.cos(v[2] * 0.6) if d0 + k > 0.2 else 0
                 v[1] = y0 + (y1 - y0) * k + bump
+                if not terrain.flat:
+                    v[1] = terrain.ground(v[0], v[2]) if d0 + k < 1e-3 else v[1] - 0.5 * bump + terrain.level(v[0], v[2], 0)
         shore.append(tris)
     meshes["shore"] = {"p": flat(np.concatenate([np.zeros((0, 3, 3)), *shore]))}
 
     props: dict[str, list] = defaultdict(list)
-    put = lambda kind, x, z, turn=0.0, scale=1.0, y=0.0: props[kind].append([round(x, 2), round(y, 2), round(z, 2), round(turn, 3), round(scale, 3)])
+    put = lambda kind, x, z, turn=0.0, scale=1.0, y=0.0: props[kind].append([round(x, 2), round(y + terrain.ground(x, z), 2), round(z, 2), round(turn, 3), round(scale, 3)])
     soil = zone.difference(unary_union([roads.buffer(0.2), path, lake, low.buffer(0.5), built.buffer(0.6)]))
     # Where grass may grow. Only used to place it, never drawn.
-    meshes["grass"] = {"p": flat(fill(soil.buffer(-0.5, quad_segs=1).simplify(0.35), 0))}
+    meshes["grass"] = {"p": flat(terrain.drape(soil.buffer(-0.5, quad_segs=1).simplify(0.35)))}
     under = decks.buffer(1)
     tall_ok = soil.difference(unary_union([roads.buffer(3), under.buffer(3.5), built.buffer(3)]))
     bush_ok = soil.difference(unary_union([roads.buffer(0.8), built.buffer(0.5)]))
@@ -349,7 +353,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
             if soil.contains(Point(*w)) and not under.contains(Point(*w)):
                 put("pole", *w, math.atan2(d[0], d[1]))
                 if previous is not None:
-                    props["wire"].append([round(float(x), 2) for x in (*previous, *w)])
+                    props["wire"].append([round(float(x), 2) for a in (previous, w) for x in (a[0], terrain.ground(*a), a[1])])
                 previous = w
             else:
                 previous = None
@@ -430,7 +434,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
     index = STRtree(street_lines)
     buildings, kinds = [], Counter()
     sources = {r["source"]: r["from"] for r in ctx["records"]}
-    for source, tags, shape, height, area in houses:
+    for source, tags, shape, height, area, base, lowest in houses:
         roll = random.Random(source + "kind")
         mark = marks.get(source)
         kind, sure = kind_of(tags, area, height, roll)
@@ -443,11 +447,11 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
             near_line = street_lines[int(index.nearest(c))]
             q = near_line.interpolate(near_line.project(c))
             buildings.append({
-                "id": source, "ring": rings[0], "h": round(height, 2), "kind": kind, "tagged": sure, "seed": roll.randrange(1 << 30),
+                "id": source, "ring": rings[0], "h": round(height, 2), "y": base, "low": lowest, "kind": kind, "tagged": sure, "seed": roll.randrange(1 << 30),
                 "name": tags.get("name"), "street": [round(q.x, 1), round(q.y, 1)], "from": sources[source], **({"te": tags["name:te"]} if "name:te" in tags else {}), **({"landmark": mark["id"]} if mark else {}), **({"courtyards": rings[1:]} if len(rings) > 1 else {}),
             })
     chains = {
-        c.id: {k: [[round(float(x), 2), round(float(h), 2), round(float(z), 2)] for (x, z), h in zip(side, c.heights)] for k, side in (("left", c.left), ("right", c.right))}
+        c.id: {k: [[round(float(x), 2), round(float(h), 2), round(float(z), 2)] for (x, z), h in zip(side, y)] for k, side, y in (("left", c.left, c.left_y), ("right", c.right, c.right_y))} | {"lift": [round(float(v), 2) for v in c.rel]}
         for c in ctx["chains"].values() if c.footprint.intersects(zone)
     }
     spec = ctx["fixes"].get("cableBridge")
@@ -455,9 +459,9 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
     data = {
         "tiles": [[x, z] for z in range(t["minZ"], t["maxZ"] + 1) for x in range(t["minX"], t["maxX"] + 1)],
         "meshes": meshes, "buildings": buildings, "props": props,
-        "stations": [{"id": h["id"], "name": h["name"], "te": h["te"], "ring": [[round(x, 2), round(z, 2)] for x, z in h["shape"].exterior.coords[:-1]], "y": ctx["fixes"]["metro"]["railY"], "landmark": marks.get(h["id"], {}).get("id") if h["id"] else None} for h in halls],
-        "rail": [[[round(x, 2), round(z, 2)] for x, z in g.coords] for l in rail for g in lines(l.intersection(zone))], "railY": ctx["fixes"].get("metro", {}).get("railY", 0),
-        "piers": [[round(p["x"], 2), round(p["z"], 2), *heading(rail, p)] for p in (ctx["metro"]["piers"] if ctx["metro"] else []) if zone.contains(Point(p["x"], p["z"]))],
+        "stations": [{"id": h["id"], "name": h["name"], "te": h["te"], "ring": [[round(x, 2), round(z, 2)] for x, z in h["shape"].exterior.coords[:-1]], "y": h["y"], "landmark": marks.get(h["id"], {}).get("id") if h["id"] else None} for h in halls],
+        "rail": [[[round(x, 2), round(ctx["fixes"]["metro"]["railY"] + terrain.deck(x, z), 2), round(z, 2)] for x, z in (g if terrain.flat else g.segmentize(12)).coords] for l in rail for g in lines(l.intersection(zone))], "railY": ctx["fixes"].get("metro", {}).get("railY", 0),
+        "piers": [[round(p["x"], 2), round(p["z"], 2), *heading(rail, p), p["y"], p["head"]] for p in (ctx["metro"]["piers"] if ctx["metro"] else []) if zone.contains(Point(p["x"], p["z"]))],
         "crossingsFromSource": drawn,
         **({"bridge": {"chains": chains, "pylons": ctx["pylons"], "cablesPerSide": spec["cablesPerSide"], "mainSpan": spec["mainSpan"]}} if spec and any(zone.contains(Point(p["x"], p["z"])) for p in ctx["pylons"]) else {}),
     }

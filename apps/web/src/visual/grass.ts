@@ -1,3 +1,4 @@
+import type { Relief } from '@hydverse/sim';
 import * as THREE from 'three';
 
 const ACROSS = 2048;
@@ -56,7 +57,7 @@ export class Grass {
   private readonly last = new THREE.Vector2(Infinity, Infinity);
   private readonly reaching = { value: 30 };
 
-  constructor(private readonly mask: Mask, reach: number) {
+  constructor(private readonly mask: Mask, reach: number, private readonly relief: Relief | null) {
     const geometry = new THREE.BufferGeometry();
     const p: number[] = [], uv: number[] = [], n: number[] = [], index: number[] = [];
     for (let k = 0; k < 3; k++) {
@@ -106,11 +107,11 @@ export class Grass {
       const lush = patch(px, pz), pick = hash(i, j, 3);
       if (pick > 0.35 + lush * 0.75) continue;
       const size = (0.55 + hash(i, j, 4) * 0.75) * (0.7 + lush * 0.6), a = hash(i, j, 5) * 6.283, [cos, sin] = [Math.cos(a) * size, Math.sin(a) * size];
-      const o = n * 16;
-      m[o] = cos; m[o + 1] = 0; m[o + 2] = -sin; m[o + 3] = 0;
+      const o = n * 16, [east, south] = this.relief?.slope(px, pz) ?? [0, 0];
+      m[o] = cos; m[o + 1] = east * cos - south * sin; m[o + 2] = -sin; m[o + 3] = 0;
       m[o + 4] = 0; m[o + 5] = size * (0.7 + hash(i, j, 6) * 0.5); m[o + 6] = 0; m[o + 7] = 0;
-      m[o + 8] = sin; m[o + 9] = 0; m[o + 10] = cos; m[o + 11] = 0;
-      m[o + 12] = px; m[o + 13] = -0.02; m[o + 14] = pz; m[o + 15] = 1;
+      m[o + 8] = sin; m[o + 9] = east * sin + south * cos; m[o + 10] = cos; m[o + 11] = 0;
+      m[o + 12] = px; m[o + 13] = (this.relief?.height(px, pz) ?? 0) - 0.02; m[o + 14] = pz; m[o + 15] = 1;
       const dry = Math.min(1, Math.max(0, 1.15 - lush * 1.3 + (hash(i, j, 7) - 0.5) * 0.5));
       c[n * 3] = 0.42 + dry * 0.6; c[n * 3 + 1] = 0.6 + dry * 0.2; c[n * 3 + 2] = 0.24 + dry * 0.12;
       n++;

@@ -17,6 +17,7 @@ export function cyberTowers(b: Footprint, out: Out): void {
   b.ring.forEach(([x, z], i) => { const [p, q] = b.ring[(i + 1) % b.ring.length]!; area += x * q - p * z; });
   // Clockwise seen from above with z to the south puts the outside on the right of each wall.
   const ring = area > 0 ? [...b.ring].reverse() : b.ring;
+  const down = b.low - b.y - 0.6;
   const ground = 4.4, floors = 10, fh = (b.h - ground) / floors, top = b.h + 1.3;
 
   // Split the outline into curved runs and the straight walls of the openings.
@@ -32,7 +33,7 @@ export function cyberTowers(b: Footprint, out: Out): void {
     }
     const l = Math.hypot(q[0] - p[0], q[1] - p[1]), d: [number, number] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
     const f = new Frame([p[0], 0, p[1]], d, [-d[1], d[0]]);
-    out.wall.quad(f.at(0, 0, 0), f.at(l, 0, 0), f.at(l, top, 0), f.at(0, top, 0), shade(wall, 0.92));
+    out.wall.quad(f.at(0, down, 0), f.at(l, down, 0), f.at(l, top, 0), f.at(0, top, 0), shade(wall, 0.92));
     for (let k = 0; k < floors; k++) if (l > 8) {
       const y = ground + k * fh + 1.5;
       out.glass.quad(f.at(l * 0.3, y, 0.04), f.at(l * 0.7, y, 0.04), f.at(l * 0.7, y + 1.5, 0.04), f.at(l * 0.3, y + 1.5, 0.04), glass, [0.3, 0, 0.3, 1]);
@@ -49,6 +50,7 @@ export function cyberTowers(b: Footprint, out: Out): void {
       const [a, z] = [a0 + i * da, a0 + (i + 1) * da];
       // White ground floor, set back under the drum
       band(i % 4 === 1 ? out.glass : out.wall, a, z, 0, ground - 0.5, R - 1.8, R - 1.8, i % 4 === 1 ? glass : WHITE, [0.7, 0, 0.7, 1]);
+      band(out.wall, a, z, down, 0, R - 1.8, R - 1.8, shade(WHITE, 0.6));
       band(out.wall, a, z, ground - 0.5, ground - 0.5, R - 1.8, R, shade(WHITE, 0.6));
       band(out.wall, a, z, ground - 0.5, ground + 1.35, R, R, wall);
       for (let f = 0; f < floors; f++) {
@@ -107,13 +109,13 @@ function circle(ring: readonly [number, number][]): [number, number, number] {
 }
 
 /** Beams, rails and overhead wires along a mapped track. The deck itself comes from the map tiles. */
-export function viaduct(line: readonly [number, number][], railY: number, at: (x: number, z: number) => Out): void {
+export function viaduct(line: readonly V3[], at: (x: number, z: number) => Out): void {
   const pale = rgb('#c9c7c0'), steel = rgb('#8d8f90');
   let travelled = 0, next = 12;
   for (let i = 1; i < line.length; i++) {
-    const [p, q] = [line[i - 1]!, line[i]!], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const [p, q] = [line[i - 1]!, line[i]!], l = Math.hypot(q[0] - p[0], q[2] - p[2]);
     if (l < 0.05) continue;
-    const d: [number, number] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], f = new Frame([p[0], railY, p[1]], d, [-d[1], d[0]]), out = at(...p);
+    const d: [number, number] = [(q[0] - p[0]) / l, (q[2] - p[2]) / l], f = new Frame(p, d, [-d[1], d[0]], (q[1] - p[1]) / l), out = at(p[0], p[2]);
     // Beam under the deck, narrower at the bottom
     const [top, low] = [-1.8, -3.1];
     for (const s of [1, -1]) {

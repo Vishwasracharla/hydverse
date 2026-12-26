@@ -1,10 +1,11 @@
+import type { Relief } from '@hydverse/sim';
 import * as THREE from 'three';
 import type { RoofProp } from './buildings';
 import { billboardParts, lampParts, poleParts, roadSignParts, wires } from './furniture';
 import { Grass, Mask } from './grass';
 import type { Library, Part, Piece } from './library';
 import type { Quality } from './quality';
-import { Scatter, type Placement } from './scatter';
+import { Scatter, tilt, type Placement } from './scatter';
 import type { SurfaceName } from './surfaces';
 import type { Packed, Surface, ZoneFile, ZoneRequest, ZoneResult, ZoneSpec } from './zoneTypes';
 
@@ -21,6 +22,7 @@ interface Shared {
   models: Record<string, Piece[]>;
   sign: THREE.MeshStandardMaterial;
   lamp: THREE.MeshStandardMaterial;
+  relief: Relief | null;
   by: Record<Exclude<Surface, 'name'>, THREE.Material>;
 }
 
@@ -87,7 +89,7 @@ class Zone {
 
   private plant(p: ZoneFile['props'], roofs: RoofProp[], bridgeLamps: [number, number, number, number][], q: Quality): void {
     const { own } = this;
-    const { models, surfaces, sign, lamp } = this.shared;
+    const { models, surfaces, sign, lamp, relief } = this.shared;
     const { scatter } = this;
     const near = 70;
     const parts = (id: string, name: RegExp) => (models[id] ?? []).filter((x) => name.test(x.name)).flatMap((x) => x.parts);
@@ -103,16 +105,16 @@ class Zone {
     scatter.add(p.shrubs ?? [], [{ parts: parts('shrubs', /./), to: near * 0.75 }], true);
     for (const id of ['boulders', 'boulder', 'slab']) scatter.add(p[id] ?? [], [{ parts: parts(id, /./), to: near * 4, shadow: true }]);
 
-    scatter.add(p.auto ?? [], [{ parts: parts('auto', /./), to: 230, shadow: true }]);
-    scatter.add(p.moto ?? [], [{ parts: parts('bike', /./), to: near, shadow: true }]);
+    scatter.add(p.auto ?? [], [{ parts: parts('auto', /./), to: 230, shadow: true }], false, relief);
+    scatter.add(p.moto ?? [], [{ parts: parts('bike', /./), to: near, shadow: true }], false, relief);
     const cars = models.traffic ?? [];
-    cars.forEach((car, i) => scatter.add((p.traffic ?? []).filter((_, k) => k % cars.length === i), [{ parts: car.parts, to: 260, shadow: true }]));
+    cars.forEach((car, i) => scatter.add((p.traffic ?? []).filter((_, k) => k % cars.length === i), [{ parts: car.parts, to: 260, shadow: true }], false, relief));
 
     // The arm must reach over the road on the left-hand side, so this model is mirrored.
     const mirrored = parts('signal', /./).map((x) => ({ geometry: own(mirror(x.geometry)), material: x.material }));
     scatter.add((p.signal ?? []).map(([x, y, z, t, s]) => [x, y, z, t + Math.PI / 2, s]), [{ parts: mirrored, to: 220, shadow: true }]);
     for (const id of ['busstop', 'foodcart', 'utilitybox', 'trashcan'] as const) scatter.add(p[id] ?? [], [{ parts: parts(id, /./), to: id === 'trashcan' ? 80 : 200, shadow: true }]);
-    scatter.add(p.manhole ?? [], [{ parts: parts('manhole', /./), to: 70 }]);
+    scatter.add(p.manhole ?? [], [{ parts: parts('manhole', /./), to: 70 }], false, relief);
     scatter.add(roofs.map((r) => [r.x, r.y, r.z, r.turn, r.scale]), [{ parts: parts('watertank', /./), to: 260, shadow: true }]);
 
     const made = (list: Part[]) => {
@@ -148,7 +150,11 @@ class Zone {
     );
     const at = new THREE.Object3D();
     lampList.forEach(([x, y, z, t], i) => {
-      at.position.set(x + Math.sin(t) * 2.6, y > 1 ? y - 0.04 : 0.07, z + Math.cos(t) * 2.6);
+      const [px, pz] = [x + Math.sin(t) * 2.6, z + Math.cos(t) * 2.6];
+      const onBridge = i >= (p.lamp?.length ?? 0);
+      at.position.set(px, onBridge ? y - 0.04 : (relief?.height(px, pz) ?? 0) + 0.07, pz);
+      at.quaternion.identity();
+      if (!onBridge && relief) at.quaternion.copy(tilt(relief, px, pz));
       at.updateMatrix();
       pools.setMatrixAt(i, at.matrix);
     });
@@ -194,16 +200,16 @@ export class District {
   private level = 0;
   private closed = false;
 
-  static async load(library: Library, base: string, hash: string, tileSize: number, surfaces: Record<SurfaceName, THREE.MeshStandardMaterial>, quality: Quality, waterY: number): Promise<District | null> {
+  static async load(library: Library, base: string, hash: string, tileSize: number, surfaces: Record<SurfaceName, THREE.MeshStandardMaterial>, quality: Quality, waterY: number, relief: Relief | null): Promise<District | null> {
     const response = await fetch(`${base}dress.json?v=${hash.slice(0, 12)}`, { cache: 'no-cache' });
     if (!response.ok || !response.headers.get('content-type')?.includes('json')) return null;
     const { zones } = (await response.json()) as { zones?: ZoneSpec[] };
     if (!zones?.length) return null;
     const [signs, ...models] = await Promise.all([library.texture('signs'), ...MODELS.map((id) => library.model(id))]);
-    return new District(zones, `${base}`, hash, Object.fromEntries(MODELS.map((id, i) => [id, models[i]!])), signs, tileSize, surfaces, quality, waterY);
+    return new District(zones, `${base}`, hash, Object.fromEntries(MODELS.map((id, i) => [id, models[i]!])), signs, tileSize, surfaces, quality, waterY, relief);
   }
 
-  private constructor(private readonly specs: readonly ZoneSpec[], private readonly base: string, private readonly hash: string, models: Record<string, Piece[]>, signs: THREE.Texture | null, private readonly tileSize: number, surfaces: Record<SurfaceName, THREE.MeshStandardMaterial>, private quality: Quality, private readonly waterY: number) {
+  private constructor(private readonly specs: readonly ZoneSpec[], private readonly base: string, private readonly hash: string, models: Record<string, Piece[]>, signs: THREE.Texture | null, private readonly tileSize: number, surfaces: Record<SurfaceName, THREE.MeshStandardMaterial>, private quality: Quality, private readonly waterY: number, private readonly relief: Relief | null) {
     const uniform = { value: 0 };
     const own: Own = (x) => {
       this.owned.push(x);
@@ -229,10 +235,10 @@ export class District {
     for (const id of ['raintree', 'jacaranda', 'bush', 'palm', 'shrubs']) for (const piece of models[id] ?? []) for (const x of piece.parts) leafy(x.material, piece.name === 'cards' || piece.name === 'far');
     const trim = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }));
     this.shared = {
-      surfaces, models, sign, lamp,
+      surfaces, models, sign, lamp, relief,
       by: { footpath: surfaces.paving, kerb: surfaces.kerb, paint: surfaces.paint, shore: surfaces.bank, wall: surfaces.plaster, trim, fine: trim, lattice: trim, glass, sign, cable, glow, bridgeTrim: surfaces.metal },
     };
-    this.grass = own(new Grass(this.lawns, quality.grass));
+    this.grass = own(new Grass(this.lawns, quality.grass, relief));
     this.root.add(this.grass.mesh);
   }
 
@@ -302,7 +308,7 @@ export class District {
 
   /** How far the visible footpath stands above the ground used by the physics. */
   rise(x: number, y: number, z: number): number {
-    return Math.abs(y) < 0.6 && this.paths.has(x, z) ? 0.15 : 0;
+    return Math.abs(y - (this.relief?.height(x, z) ?? 0)) < 0.6 && this.paths.has(x, z) ? 0.15 : 0;
   }
 
   setQuality(q: Quality): void {

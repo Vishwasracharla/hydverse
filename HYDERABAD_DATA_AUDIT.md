@@ -75,7 +75,7 @@ Low and mid-rise buildings are usable. From 30 to 60 m the results are mixed, an
 - Street objects are barely mapped: 120 signals, 131 crossings, 170 bus stops, 478 lamps and 476 trees in the whole area.
 - No facades, materials, shop fronts, boundary walls or parking layouts.
 - No bridge deck or flyover heights.
-- Ground height: the Copernicus model (485 to 639 m here) measures the top of buildings and trees, on a 30 m grid. It needs filtering before roads can follow it.
+- Ground height: the Copernicus model (485 to 639 m here) measures the top of buildings and trees, on a 30 m grid. The game therefore uses the GEDTM30 ground model, which has them removed, and takes only lake levels from Copernicus.
 
 ## Sources, dates and licences
 
@@ -86,7 +86,8 @@ Low and mid-rise buildings are usable. From 30 to 60 m the results are mixed, an
 | Google Open Buildings v3 | Added outlines | Imagery processed May 2023. No date per building | CC BY 4.0 or ODbL. Used here under ODbL |
 | Google Open Buildings 2.5D Temporal | Heights | 2023 | CC BY 4.0 or ODbL. Credit Copernicus Sentinel data |
 | Microsoft building footprints | Added outlines | File uploaded 2026-02-23. No date per building | Its own page says CDLA Permissive 2.0. Overture says ODbL. Treated as ODbL |
-| Copernicus DEM GLO-30 | Relief check only | Not read | Free under its own licence, with credit |
+| GEDTM30 v1.3.1 | Ground height in the game | Version 1.3.1 | CC BY 4.0. Credit OpenLandMap and OpenGeoHub |
+| Copernicus DEM GLO-30 | Relief check and lake levels | Not read | Free under its own licence, with credit |
 | OpenBuildingMap | Compared, not used | Not read | ODbL. Heights are mostly wide ranges |
 | GlobalBuildingAtlas | Rejected | | Heights are non-commercial only |
 | Telangana open data portal | Checked | | No building or road layer for Hyderabad was found |

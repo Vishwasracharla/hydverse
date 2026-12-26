@@ -1,7 +1,14 @@
 import * as THREE from 'three';
+import type { Relief } from '@hydverse/sim';
 import type { Part } from './library';
 
 export type Placement = readonly [x: number, y: number, z: number, turn: number, scale: number];
+
+/** Turns something upright to stand square on the ground. */
+export function tilt(relief: Relief, x: number, z: number): THREE.Quaternion {
+  const [east, south] = relief.slope(x, z);
+  return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-east, 1, -south).normalize());
+}
 
 interface Layer { meshes: THREE.InstancedMesh[]; from: number; to: number }
 interface Kind { x: Float32Array; z: Float32Array; matrices: Float32Array; layers: Layer[]; count: number; thin: boolean }
@@ -22,14 +29,15 @@ export class Scatter {
     this.last.set(Infinity, Infinity);
   }
 
-  /** Versions are listed nearest first, with the distance each one is drawn to. */
-  add(items: readonly Placement[], versions: { parts: Part[]; to: number; shadow?: boolean }[], thin = false): void {
+  /** Versions are listed nearest first, with the distance each one is drawn to. With lie, items tilt with the ground. */
+  add(items: readonly Placement[], versions: { parts: Part[]; to: number; shadow?: boolean }[], thin = false, lie: Relief | null = null): void {
     if (!items.length || !versions.some((v) => v.parts.length)) return;
     const at = new THREE.Object3D();
     const kind: Kind = { x: new Float32Array(items.length), z: new Float32Array(items.length), matrices: new Float32Array(items.length * 16), layers: [], count: items.length, thin };
     items.forEach(([x, y, z, turn, scale], i) => {
       at.position.set(x, y, z);
-      at.rotation.y = turn;
+      at.rotation.set(0, turn, 0);
+      if (lie) at.quaternion.premultiply(tilt(lie, x, z));
       at.scale.setScalar(scale);
       at.updateMatrix();
       at.matrix.toArray(kind.matrices, i * 16);

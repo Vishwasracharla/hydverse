@@ -22,6 +22,8 @@ export class Mesher {
   private readonly c: number[] = [];
   private readonly t: number[] = [];
   private readonly i: number[] = [];
+  /** Added to every height */
+  lift = 0;
 
   get empty(): boolean {
     return !this.i.length;
@@ -35,7 +37,7 @@ export class Mesher {
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
     const k = this.p.length / 3;
-    this.p.push(...a, ...b, ...c, ...d);
+    for (const q of [a, b, c, d]) this.p.push(q[0], q[1] + this.lift, q[2]);
     for (let j = 0; j < 4; j++) {
       this.n.push(nx, ny, nz);
       this.c.push(...colour);
@@ -47,7 +49,7 @@ export class Mesher {
   triangles(points: readonly V3[], colour: RGB, normal: V3 = [0, 1, 0]): void {
     for (const q of points) {
       this.i.push(this.p.length / 3);
-      this.p.push(...q);
+      this.p.push(q[0], q[1] + this.lift, q[2]);
       this.n.push(...normal);
       this.c.push(...colour);
       this.t.push(0, 0);
@@ -77,7 +79,7 @@ export class Mesher {
       const t = (j / sides) * Math.PI * 2;
       const n = side.clone().multiplyScalar(Math.cos(t)).addScaledVector(up, Math.sin(t));
       for (const [q, r] of [[a, ra], [b, rb]] as const) {
-        this.p.push(q[0] + n.x * r, q[1] + n.y * r, q[2] + n.z * r);
+        this.p.push(q[0] + n.x * r, q[1] + n.y * r + this.lift, q[2] + n.z * r);
         this.n.push(n.x, n.y, n.z);
         this.c.push(...colour);
         this.t.push(j / sides, 0);
@@ -103,10 +105,10 @@ export class Mesher {
   }
 }
 
-/** Local axes on a wall: along it, up, and outward. */
+/** Local axes on a wall: along it, up, and outward. climb is the rise per metre along it. */
 export class Frame {
-  constructor(readonly o: V3, readonly d: readonly [number, number], readonly n: readonly [number, number]) {}
-  readonly at = (u: number, y: number, w: number): V3 => [this.o[0] + this.d[0] * u + this.n[0] * w, this.o[1] + y, this.o[2] + this.d[1] * u + this.n[1] * w];
+  constructor(readonly o: V3, readonly d: readonly [number, number], readonly n: readonly [number, number], readonly climb = 0) {}
+  readonly at = (u: number, y: number, w: number): V3 => [this.o[0] + this.d[0] * u + this.n[0] * w, this.o[1] + y + this.climb * u, this.o[2] + this.d[1] * u + this.n[1] * w];
   static facing(x: number, y: number, z: number, turn: number): Frame {
     // turn is the angle of the outward side, as in atan2(x, z)
     const n: [number, number] = [Math.sin(turn), Math.cos(turn)];

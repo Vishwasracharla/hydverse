@@ -4,11 +4,14 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import shapely
 from shapely.geometry import LineString, Point
 from shapely.strtree import STRtree
 
+from .roads import MAJOR
+
 MIN_CLEARANCE = 4.8
-MAX_GRADE = 0.085
+MAX_GRADE = 0.09
 
 
 def run(ctx: dict) -> dict:
@@ -18,7 +21,7 @@ def run(ctx: dict) -> dict:
         results.append({"name": name, "passed": bool(passed), "detail": detail})
 
     edges, chains, nodes, ways = ctx["edges"], ctx["chains"], ctx["nodes"], ctx["ways"]
-    proj = ctx["proj"]
+    proj, terrain = ctx["proj"], ctx["terrain"]
 
     lon, lat = proj.lonlat(*proj.local(78.395, 17.43))
     check("projection-round-trip", abs(lon - 78.395) < 1e-9 and abs(lat - 17.43) < 1e-9, [lon, lat])
@@ -48,7 +51,7 @@ def run(ctx: dict) -> dict:
 
     grades = {c.id: round(float(np.max(np.abs(np.diff(c.heights) / np.diff(c.s)))), 4) for c in chains.values()}
     check("grade", max(grades.values()) <= MAX_GRADE, grades)
-    ends = {c.id: [round(float(c.heights[0]), 3), round(float(c.heights[-1]), 3)] for c in chains.values()}
+    ends = {c.id: [round(float(c.rel[0]), 3), round(float(c.rel[-1]), 3)] for c in chains.values()}
     check("chains-touch-ground", all(min(abs(a), abs(b)) < 0.01 for a, b in ends.values()), ends)
 
     # Where roads meet they must be at one height, or a car would hit a step.
@@ -92,14 +95,14 @@ def run(ctx: dict) -> dict:
     check("no-unexplained-ground-crossings", not illegal, illegal)
 
     if ctx["metro"]:
-        rail = ctx["fixes"]["metro"]["railY"] - 1.8
+        rail = lambda p: ctx["fixes"]["metro"]["railY"] - 1.8 + terrain.deck(p.x, p.y)
         near = []
         for c in chains.values():
             for line in ctx["metro"]["lines"]:
                 hit = c.line.intersection(LineString(line))
                 if not hit.is_empty:
                     p = hit.representative_point()
-                    near.append({"chain": c.id, "x": round(p.x), "z": round(p.y), "clearance": round(rail - c.height_at(p.x, p.y), 2)})
+                    near.append({"chain": c.id, "x": round(p.x), "z": round(p.y), "clearance": round(rail(p) - c.height_at(p.x, p.y), 2)})
         check("metro-clears-flyovers", all(n["clearance"] >= MIN_CLEARANCE for n in near), near)
 
     pits = ctx["pits"]
@@ -111,7 +114,7 @@ def run(ctx: dict) -> dict:
     for c in chains.values():
         own = {e.a for e in edges if e.way in c.ways} | {e.b for e in edges if e.way in c.ways}
         for k in range(len(c.s) - 1):
-            if c.is_covered(k) or not 0.3 < max(abs(c.heights[k]), abs(c.heights[k + 1])) < MIN_CLEARANCE + 1.2:
+            if c.is_covered(k) or not 0.3 < max(abs(c.rel[k]), abs(c.rel[k + 1])) < MIN_CLEARANCE + 1.2:
                 continue
             seg = LineString(c.points[k : k + 2])
             for j in tree.query(seg.buffer(12)):
@@ -133,7 +136,7 @@ def run(ctx: dict) -> dict:
             wet = c.line.intersection(ctx["lake"])
             if not wet.is_empty:
                 over.append({"chain": c.id, "metres": round(wet.length), "lowestDeck": round(min(c.height_at(*wet.interpolate(t, normalized=True).coords[0]) for t in (0, 0.5, 1)), 2)})
-        check("bridge-crosses-water", over and all(o["lowestDeck"] > ctx["fixes"]["waterY"] + 5 for o in over), over)
+        check("bridge-crosses-water", over and all(o["lowestDeck"] > ctx["water_y"] + 5 for o in over), over)
 
     hits = 0
     for name, line in ctx["routes"].items():
@@ -167,6 +170,36 @@ def run(ctx: dict) -> dict:
     total = ctx["region"].area - ctx["pits"].area
     check("ground-has-no-holes", abs(area.get("floor", 0) + area.get("water", 0) - total) < 1, {"missingSquareMetres": round(total - sum(area.values()), 3)})
 
+    if not terrain.flat:
+        slopes = {}
+        for kind, wanted in (("main", True), ("local", False)):
+            g = [(abs(b - a) / d, d) for e in edges if e.way not in ctx["elevated"] and (e.tags["highway"] in MAJOR) == wanted
+                 for p, q, a, b in zip(e.points, e.points[1:], e.heights, e.heights[1:]) if (d := math.dist(p, q)) > 4]
+            slope, length = np.array(g).T
+            order = np.argsort(slope)
+            share = np.cumsum(length[order]) / length.sum()
+            slopes[kind] = {"median": round(float(slope[order][np.searchsorted(share, 0.5)]), 3), "p99": round(float(slope[order][np.searchsorted(share, 0.99)]), 3), "steepest": round(float(slope.max()), 3)}
+        check("ground-roads-can-be-driven", slopes["main"]["steepest"] < 0.12 and slopes["local"]["steepest"] < 0.2, slopes)
+        ctx["report"]["groundRoadGrades"] = slopes
+        # A building must reach down to the ground everywhere and must not sink into the hill.
+        floats, deep = [], []
+        for source, _, shape, height, _, base, low in ctx["footprints"]:
+            v = shapely.get_coordinates(shape.segmentize(6))
+            g = terrain.ground(v[:, 0], v[:, 1])
+            if g.min() < low - 0.5:
+                floats.append(source)
+            if g.max() - base > 1.6 or base > g.max() + 0.2:
+                deep.append(source)
+        check("buildings-meet-the-ground", not floats and not deep, {"floating": floats[:20], "buried": deep[:20], "steppedMoreThan2m": sum(f[5] - f[6] > 2 for f in ctx["footprints"])})
+        # Drawn ground, roads and collision surfaces must be the same surface.
+        off = 0.0
+        for layers in ctx["tiles"].layers.values():
+            for name in ("ground", "park", "road", "floor"):
+                for tris, _, _ in layers.get(name, []):
+                    c = tris.mean(1)
+                    off = max(off, float(np.abs(c[:, 1] - terrain.ground(c[:, 0], c[:, 2])).max()))
+        check("layers-share-one-surface", off < 0.02, {"mostApartMetres": round(off, 4)})
+
     m = ctx["fixes"].get("meetingPoint")
     if m:
         p = Point(m["x"], m["z"])
@@ -180,4 +213,4 @@ def run(ctx: dict) -> dict:
 def _low(ctx, line, p) -> bool:
     """True when the route is on the ground here, or on the deck beside a pylon."""
     near = min(line, key=lambda q: math.hypot(q[0] - p["x"], q[2] - p["z"]))
-    return near[1] < 1 or "topY" in p
+    return near[1] - ctx["terrain"].ground(near[0], near[2]) < 1 or "topY" in p

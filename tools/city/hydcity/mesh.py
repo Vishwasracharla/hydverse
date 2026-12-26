@@ -45,8 +45,13 @@ def lift(xz: np.ndarray, y) -> np.ndarray:
     return np.column_stack([xz[:, 0], np.broadcast_to(y, len(xz)), xz[:, 1]])
 
 
-def walls(geometry: BaseGeometry, low: float, high: float) -> tuple[np.ndarray, np.ndarray]:
-    """Outward-facing walls with (metres along, metres up) texture coordinates."""
+def walls(geometry: BaseGeometry, low: float, high, base: float | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Outward-facing walls with (metres along, metres above base) texture coordinates.
+
+    high is one height, or a function of x and z. Anything below base has a negative second coordinate.
+    """
+    base = low if base is None else base
+    top = high if callable(high) else lambda x, z: np.full(len(x), high)
     tris, uvs = [], []
     for p in polygons(geometry):
         p = orient(p, 1.0)
@@ -54,10 +59,10 @@ def walls(geometry: BaseGeometry, low: float, high: float) -> tuple[np.ndarray, 
             c = np.array(ring.coords)
             a, b = c[:-1], c[1:]
             run = np.concatenate([[0], np.cumsum(np.linalg.norm(b - a, axis=1))])
-            tris.append(quads(lift(b, low), lift(a, low), lift(a, high), lift(b, high)))
-            u0, u1, z, h = run[:-1], run[1:], np.zeros(len(a)), np.full(len(a), high - low)
+            tris.append(quads(lift(b, low), lift(a, low), lift(a, top(*a.T)), lift(b, top(*b.T))))
+            u0, u1, z = run[:-1], run[1:], np.full(len(a), low - base)
             uv = lambda u, v: np.column_stack([u, v])
-            uvs.append(quads(uv(u1, z), uv(u0, z), uv(u0, h), uv(u1, h)))
+            uvs.append(quads(uv(u1, z), uv(u0, z), uv(u0, top(*a.T) - base), uv(u1, top(*b.T) - base)))
     if not tris:
         return np.zeros((0, 3, 3)), np.zeros((0, 3, 2))
     return np.concatenate(tris), np.concatenate(uvs)

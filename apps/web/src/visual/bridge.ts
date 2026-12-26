@@ -2,7 +2,7 @@ import { Frame, Mesher, rgb, type RGB, type V3 } from './mesher';
 
 type Edge = [number, number, number][];
 export interface BridgeData {
-  chains: Record<string, { left: Edge; right: Edge }>;
+  chains: Record<string, { left: Edge; right: Edge; /** Height above the ground */ lift: number[] }>;
   pylons: { x: number; z: number; topY: number; deckY: number }[];
   cablesPerSide: number;
   mainSpan: number;
@@ -34,7 +34,7 @@ export function buildBridge(b: BridgeData, waterY: number): { meshes: BridgeMesh
   const zone = (p: V3) => Math.abs(p[0]) < 530 && Math.abs(p[2]) < 530;
   for (const [own, other] of [[east, west], [west, east]] as const) {
     const { edge, inner } = outer(own, other);
-    const clear = edge.map((p) => p[1] > 2.6 && zone(p) && !ramps.some((q) => Math.hypot(p[0] - q[0], p[2] - q[2]) < 5));
+    const clear = edge.map((p, i) => own.lift[i]! > 2.6 && zone(p) && !ramps.some((q) => Math.hypot(p[0] - q[0], p[2] - q[2]) < 5));
     let run = 0, lamp = 0;
     for (let i = 0; i + 1 < edge.length; i++) {
       if (!clear[i] || !clear[i + 1]) continue;

@@ -3,8 +3,11 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
 import sys
 from pathlib import Path
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # The terrain solver is twice as fast without waiting threads. Must come before numpy.
 
 from .build import compile_map, write
 from .checks import run
@@ -24,8 +27,10 @@ def main() -> int:
     elements, config = load(folder, folder / ".cache" / "extract.json", accept_new=args.accept_source)
     extra = folder / "buildings.json.gz"
     merged = json.loads(gzip.decompress(extra.read_bytes())) if extra.exists() else None
+    relief = folder / "elevation.json.gz"
+    elevation = json.loads(gzip.decompress(relief.read_bytes())) if relief.exists() else None
     marks = folder / "landmarks.json"
-    ctx = compile_map(elements, config, json.loads((folder / "corrections.json").read_text("utf8")), merged)
+    ctx = compile_map(elements, config, json.loads((folder / "corrections.json").read_text("utf8")), merged, elevation, folder / ".cache")
     checks = run(ctx)
     manifest = write(ctx, ROOT / "apps/web/public/maps" / args.map, checks)
     dress(ctx, ROOT / "apps/web/public/maps" / args.map, json.loads(marks.read_text("utf8")) if marks.exists() else {"landmarks": []})

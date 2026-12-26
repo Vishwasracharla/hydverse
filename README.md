@@ -1,6 +1,6 @@
 # HYDverse
 
-A browser multiplayer driving game set in Hyderabad. The current build lets you and up to seven friends drive cars and motorbikes, or walk, from the Durgam Cheruvu Cable Bridge through Madhapur and Mindspace to HITEC City and Cyber Towers, and west to Gachibowli and the Financial District, compiled from OpenStreetMap. [COVERAGE.md](COVERAGE.md) lists what is built. Road layout is real. Heights, road widths and building facades are estimates. See PLAN.md for the roadmap and STATUS.md for measured results.
+A browser multiplayer driving game set in Hyderabad. The current build lets you and up to seven friends drive cars and motorbikes, or walk, from the Durgam Cheruvu Cable Bridge through Madhapur and Mindspace to HITEC City and Cyber Towers, and west to Gachibowli and the Financial District, compiled from OpenStreetMap. [COVERAGE.md](COVERAGE.md) lists what is built. Road layout is real. Hills follow a 30 m satellite ground model. Flyover heights, most building heights, road widths and building facades are estimates. See PLAN.md for the roadmap and STATUS.md for measured results.
 
 ## Run it
 
@@ -85,11 +85,11 @@ The first build downloads about 20 MB and takes about a minute and a half. GitHu
 
 `maps/hyd-bridge/source.json` pins the extract, boundary and checksum. `corrections.json` holds every hand-authored height, keyed by OpenStreetMap way ID. `pnpm map:build --overlay` also draws top-down pictures in artifacts/map. The build fails if a route, clearance, grade or seam check fails.
 
-`buildings.json.gz` holds the merged building heights and the outlines that OpenStreetMap lacks. `landmarks.json` says what each landmark model is based on. [HYDERABAD_DATA_AUDIT.md](HYDERABAD_DATA_AUDIT.md) covers the wider area, [GEOGRAPHIC_ACCURACY.md](GEOGRAPHIC_ACCURACY.md) compares the game with its source, and [BENCHMARKS.md](BENCHMARKS.md) lists speed results.
+`buildings.json.gz` holds the merged building heights and the outlines that OpenStreetMap lacks. `elevation.json.gz` holds the ground heights, made by `uv run --all-groups python -m hydcity.regional.elevation` in `tools/city`. The first build after a road or elevation change solves the terrain, which takes longer, then keeps the result in `.cache`. `landmarks.json` says what each landmark model is based on. [HYDERABAD_DATA_AUDIT.md](HYDERABAD_DATA_AUDIT.md) covers the wider area, [GEOGRAPHIC_ACCURACY.md](GEOGRAPHIC_ACCURACY.md) compares the game with its source, and [BENCHMARKS.md](BENCHMARKS.md) lists speed results.
 
 To repeat the regional work, run these in `tools/city`, each as `uv run --all-groups python -m hydcity.regional.…`, with `C=../../maps/west-hyderabad/.cache`: `fetch $C`, `merge $C`, `audit $C`, `photos $C/photos.json`, `export $C ../../maps/hyd-bridge`, `accuracy`, `report`. The downloads are large and stay out of Git.
 
-Map data © OpenStreetMap contributors, Overture Maps Foundation. Added buildings and heights are from Google Open Buildings and Microsoft. The merged data is available under the [Open Database License](https://www.openstreetmap.org/copyright). Review its share-alike terms before publishing the compiled map.
+Map data © OpenStreetMap contributors, Overture Maps Foundation. Added buildings and heights are from Google Open Buildings and Microsoft. Ground heights are adapted from [GEDTM30](https://zenodo.org/records/25388087) (CC BY 4.0), and lake levels from Copernicus DEM GLO-30. The merged data is available under the [Open Database License](https://www.openstreetmap.org/copyright). Review its share-alike terms before publishing the compiled map.
 
 ## First prompt
 

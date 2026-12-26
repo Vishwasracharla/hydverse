@@ -1,4 +1,4 @@
-import type { RoadGraph, RoadIndex, RoutePoint, TileProvider } from '@hydverse/sim';
+import type { Relief, RoadGraph, RoadIndex, RoutePoint, TileProvider } from '@hydverse/sim';
 import type * as THREE from 'three';
 import type { Visuals } from '../visual/visuals';
 import type { GraphicsSettings } from './settings';
@@ -15,7 +15,7 @@ export interface World {
   readonly route: readonly RoutePoint[];
   readonly startIndex: number;
   readonly graph: Pick<RoadGraph, 'edges' | 'water' | 'cuts' | 'rail' | 'stations' | 'places'>;
-  readonly meetingPoint: { x: number; z: number; name: string } | null;
+  readonly meetingPoint: { x: number; y: number; z: number; name: string } | null;
   /** Set while map files cannot be fetched. */
   readonly problem: string | null;
   readonly loadedTiles: number;
@@ -25,7 +25,7 @@ export interface World {
   update(x: number, z: number, vx: number, vz: number, distance: number): number;
   setMaterials(kind: GraphicsSettings['materials']): void;
   /** Files for the hand-finished area, where the scene has one */
-  readonly finish: { base: string; hash: string; tileSize: number; waterY: number } | null;
+  readonly finish: { base: string; hash: string; tileSize: number; waterY: number; relief: Relief | null } | null;
   /** Switches to the realistic look. */
   useVisuals(visuals: Visuals): void;
   dispose(): void;

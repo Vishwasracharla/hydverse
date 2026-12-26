@@ -1,5 +1,7 @@
-/** Compiled map format, shared by the client and later the server. */
-export const MAP_FORMAT = 1;
+import type { ReliefEntry } from './relief';
+
+/** Compiled map format, shared by the client and the server. */
+export const MAP_FORMAT = 2;
 
 export interface LayerEntry { offset: number; vertices: number; surface?: true }
 export interface TileEntry { x: number; z: number; file: string; bytes: number; layers: Record<string, LayerEntry> }
@@ -10,13 +12,17 @@ export interface MapManifest {
   id: string;
   mapHash: string;
   tileSize: number;
+  /** Height of the lake at the cable bridge */
   waterY: number;
+  /** Null when the ground is flat */
+  terrain: ReliefEntry | null;
   triangles: number;
   source: { attribution: string; licenseUrl: string; snapshot: string };
   knownGaps: string[];
   checks: { passed: boolean };
   spawn: { x: number; y: number; z: number; heading: number };
-  meetingPoint: { x: number; z: number; name: string };
+  meetingPoint: { x: number; y: number; z: number; name: string };
+  pylons: { x: number; z: number }[];
   routes: Record<string, RoutePoint[]>;
   tiles: TileEntry[];
 }
@@ -29,8 +35,8 @@ export interface RoadGraph {
   edges: RoadEdge[];
   /** Lake outlines as x, z pairs */
   water: [number, number][][];
-  /** Where roads leave the built area. y is set on elevated roads. */
-  cuts: { way: number; x: number; z: number; y?: number; /** Unit direction back into the map */ in: [x: number, z: number] }[];
+  /** Where roads leave the built area. */
+  cuts: { way: number; x: number; z: number; y: number; /** Unit direction back into the map */ in: [x: number, z: number] }[];
   /** Metro tracks as x, z pairs */
   rail?: [number, number][][];
   /** Landmarks named on the big map */

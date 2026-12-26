@@ -28,7 +28,7 @@ It ran at the display limit of 60 FPS, so there was room for more detail.
 | 3 Lighting | Done, tuning continues. No ambient occlusion | `visual/sky.ts` |
 | 4 Roads | Asphalt, cracks, paint, crossings, kerbs, footpaths, signals, manholes and reflectors are in. Speed breakers are not | `visual/surfaces.ts`, `tools/city/hydcity/dress.py` |
 | 5 Buildings | 12 styles on real footprints | `visual/buildings.ts` |
-| 6 Terrain and plants | Ground, grass, trees, rocks and lake are in. The ground is still flat | `visual/grass.ts`, `visual/scatter.ts` |
+| 6 Terrain and plants | Ground, grass, trees, rocks and lake are in, on real slopes | `visual/grass.ts`, `visual/scatter.ts` |
 | 7 Hyderabad | Bridge, Telugu and English signs, autos, food carts, bus stops, poles and billboards are in | `visual/bridge.ts`, `visual/furniture.ts` |
 | 8 Vehicles | Car and motorcycle models, lights, body movement and engine sound are in | `visual/vehicles.ts`, `game/sound.ts` |
 | 9 Camera | Close, far and inside views on C | `game/camera.ts` |
@@ -57,5 +57,5 @@ A download that fails at run time is named on screen and nothing is drawn in its
 
 - Outside the finished area, buildings use a plain window pattern and there are no plants or street furniture.
 - Trees, rocks, parked vehicles and street furniture have no collision.
-- Footpaths look raised, but the physics is flat.
+- Footpaths look raised, but the physics has no kerb.
 - Without a graphics card the game falls back to the plain look.

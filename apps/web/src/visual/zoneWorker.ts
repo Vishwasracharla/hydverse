@@ -61,13 +61,17 @@ async function build({ url, tileSize, waterY, from, inspect }: ZoneRequest): Pro
   };
   const roofs: RoofProp[] = [];
   for (const b of data.buildings) {
-    const set = at(b.ring[0]![0], b.ring[0]![1]);
+    const set = at(b.ring[0]![0], b.ring[0]![1]), first = roofs.length;
+    // Shapes are made as if the ground floor were at zero, then raised to where it is.
+    for (const m of Object.values(set)) m.lift = b.y;
     if (b.landmark === 'cyber-towers') cyberTowers(b, set);
     else addBuilding(b, set, roofs, names.place(b.id), inspect ? rgb(SOURCES[b.from ?? 'estimated'] ?? '#ff7a1a') : null);
+    for (const m of Object.values(set)) m.lift = 0;
+    for (const r of roofs.slice(first)) r.y += b.y;
   }
   for (const s of data.stations) station(s, at(s.ring[0]![0], s.ring[0]![1]), names.place(`station:${s.name}`));
-  for (const [x, z, dx, dz] of data.piers) pierHead(x, z, [dx, dz], data.railY - 1.8, at(x, z));
-  for (const l of data.rail) viaduct(l, data.railY, at);
+  for (const [x, z, dx, dz, , head] of data.piers) pierHead(x, z, [dx, dz], head, at(x, z));
+  for (const l of data.rail) viaduct(l, at);
   for (const [key, set] of groups) {
     const [tx, tz] = key.split(',').map(Number) as [number, number];
     for (const k of ['wall', 'trim', 'glass', 'sign', 'name', 'fine', 'lattice'] as const) if (!set[k].empty) put(k, set[k].build(), (tx + 0.5) * tileSize, (tz + 0.5) * tileSize);

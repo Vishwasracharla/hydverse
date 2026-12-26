@@ -10,12 +10,11 @@ export interface ZoneFile {
   tiles: [number, number][];
   meshes: Record<'footpath' | 'kerb' | 'paint' | 'shore' | 'grass', { p: number[]; c?: number[] }>;
   buildings: Footprint[];
-  props: Record<string, Placement[]> & { wire?: [number, number, number, number][] };
+  props: Record<string, Placement[]> & { wire?: [number, number, number, number, number, number][] };
   stations: Station[];
-  rail: [number, number][][];
-  railY: number;
-  /** Metro piers, with the direction of the track */
-  piers: [x: number, z: number, dx: number, dz: number][];
+  rail: [x: number, y: number, z: number][][];
+  /** Metro piers, with the direction of the track, the ground and the underside of the deck */
+  piers: [x: number, z: number, dx: number, dz: number, ground: number, head: number][];
   bridge?: BridgeData;
 }
 

@@ -378,6 +378,7 @@ export class Game {
 
   /** For the streaming test: moves the first vehicle along the route and reports what is held in memory. */
   readonly debug = {
+    ground: (x: number, z: number) => this.world.provider.ground?.(x, z) ?? 0,
     /** Holds the camera still for comparison pictures. */
     look: (from: [number, number, number] | null, at: [number, number, number] = [0, 0, 0]) => {
       this.fixedView = from && { from: new THREE.Vector3(...from), at: new THREE.Vector3(...at) };
@@ -592,7 +593,7 @@ export class Game {
       this.follow.camera.position.copy(this.fixedView.from);
       this.follow.camera.lookAt(this.fixedView.at);
     }
-    this.visuals?.update(camera.position, this.fixedView ? camera.position.x : shown.x, this.fixedView ? 0 : shown.y, this.fixedView ? camera.position.z : shown.z, dt, [shown.x + v.x * 6, shown.z + v.z * 6]);
+    this.visuals?.update(camera.position, this.fixedView ? camera.position.x : shown.x, this.fixedView ? this.world.provider.ground?.(camera.position.x, camera.position.z) ?? 0 : shown.y, this.fixedView ? camera.position.z : shown.z, dt, [shown.x + v.x * 6, shown.z + v.z * 6]);
     this.renderer.render(this.scene, camera);
 
     const mainMs = performance.now() - started;
