@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/.venv
+**/.certs
+**/reports
+.git
+artifacts
+deploy
+tools/city

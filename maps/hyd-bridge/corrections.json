@@ -1,0 +1,61 @@
+{
+  "note": "Hand-authored corrections keyed by OpenStreetMap way ID. Every height here is an estimate in metres above flat ground.",
+  "waterY": -6,
+  "chains": [
+    {
+      "id": "cable-bridge-east", "ways": [1201412882, 852586032, 852586034],
+      "median": "cable-bridge-west",
+      "narrow": { "from": 862, "leftHalf": 3.8, "why": "The third lane leaves on the Madhapur ramp. Carriageways are only 5 to 8 m apart beyond it." },
+      "profile": [[0, 0], [158, 6.5], [240, 7.6], [365, 9], [560, 8], [860, 7], [2470, 6.5], [2606, 0]]
+    },
+    { "id": "cable-bridge-west", "ways": [852586029, 852586035, 852586033], "median": "cable-bridge-east", "sameHeightAs": "cable-bridge-east",
+      "narrow": { "to": 1722, "leftHalf": 3.8, "why": "The third lane joins from the Mindspace ramp." } },
+    { "id": "ramp-to-madhapur", "ways": [892933545], "leaves": "cable-bridge-east" },
+    { "id": "ramp-from-mindspace", "ways": [892933544], "joins": "cable-bridge-west" },
+    {
+      "id": "road-52-east", "ways": [1270832077, 1085336824, 1270832080],
+      "median": "road-52-west",
+      "profile": [[0, 0], [40, 0], [230, 6.5], [320, 6.5], [478, 0]]
+    },
+    { "id": "road-52-west", "ways": [1270832079, 1085336819, 1270832078], "median": "road-52-east", "sameHeightAs": "road-52-east" },
+    {
+      "id": "mindspace-flyover-west", "ways": [852979205, 687564590, 1310173479],
+      "median": "mindspace-flyover-east",
+      "profile": [[0, 0], [20, 0], [260, 6.6], [400, 7.2], [785, 7], [966, 0]]
+    },
+    { "id": "mindspace-flyover-east", "ways": [1310173480, 687564589, 852979204], "median": "mindspace-flyover-west", "sameHeightAs": "mindspace-flyover-west" },
+    {
+      "id": "hitec-flyover-south", "ways": [609663731, 233495773, 368749000, 435248369, 368748997],
+      "median": "hitec-flyover-north",
+      "profile": [[0, 0], [20, 0], [200, 6.6], [660, 6.6], [800, 0]]
+    },
+    { "id": "hitec-flyover-north", "ways": [233495771, 435248368, 368749001, 368748998, 609663730], "median": "hitec-flyover-south", "sameHeightAs": "hitec-flyover-south" },
+    { "id": "mindspace-underpass-north", "ways": [1324075718, 477491164, 1240970407], "covered": [172, 275], "profile": [[0, 0], [10, 0], [168, -6.4], [279, -6.4], [400, 0], [417, 0]] },
+    { "id": "mindspace-underpass-south", "ways": [1324075720, 563788682, 1324075719], "covered": [143, 250], "profile": [[0, 0], [20, 0], [140, -6.4], [254, -6.4], [416, 0], [426, 0]] },
+    { "id": "ayyappa-underpass", "ways": [581459346, 581459345, 581459347], "covered": [238, 303], "profile": [[0, 0], [60, 0], [232, -6.4], [309, -6.4], [480, 0], [613, 0]] },
+    { "id": "bio-diversity-level-1", "ways": [313363622, 1331920304, 1331920302, 1311222125], "profile": [[0, 3], [150, 6.6], [540, 6.6], [759, 0]] },
+    { "id": "bio-diversity-level-2", "ways": [763445254, 761521220, 761521222, 761521221, 763445255], "profile": [[0, 0], [20, 0], [225, 6.8], [560, 13], [700, 13], [1030, 0]] }
+  ],
+  "cableBridge": {
+    "chain": "cable-bridge-east",
+    "centreChainage": 365,
+    "mainSpan": 233.85,
+    "pylonHeightAboveWater": 57,
+    "cablesPerSide": 14,
+    "sources": {
+      "mainSpan": "https://www.constructionworld.in/gold/transport-infrastructure/highways-and-roads-infrastructure/span-of-success/24878",
+      "pylonHeight": "Press reports give 57 m, Wikipedia lists 50 m. Unresolved."
+    }
+  },
+  "metro": { "railY": 13.4, "why": "High enough to clear the HITEC City flyover. The real height is not published in the source." },
+  "meetingPoint": { "x": -108, "z": 20, "name": "Lakeside meeting point" },
+  "routes": {
+    "loop": [852638378, 852586032, 852586036, 1189633189, 852586035, 1201412881, 852638378],
+    "leaveToMadhapur": [852638378, 852586032, 892933545, 1386567958],
+    "joinFromMindspace": [1150094627, 892933544, 852586035, 1201412881],
+    "hitec": [687564590, 477491164, 435248368, 581459345, 609663731, 563788682, 687564590],
+    "bridgeToHitec": [852586035, 687564590, 435248368],
+    "bioDiversityLevel1": [1331920304, 477491164],
+    "bioDiversityLevel2": [761521220, 477491164]
+  }
+}

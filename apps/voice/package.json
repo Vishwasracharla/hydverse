@@ -1,0 +1,23 @@
+{
+  "name": "@hydverse/voice",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hydverse/protocol": "workspace:*"
+  },
+  "optionalDependencies": {
+    "mediasoup": "3.40.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.0.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

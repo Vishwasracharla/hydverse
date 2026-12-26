@@ -1,0 +1,10 @@
+# Copy to .env in this folder on the server. Never commit the copy.
+
+# The version to run, printed by deploy/build.sh
+RELEASE=
+# Web address players open. Its DNS record must already point to this server.
+DOMAIN=ride.example.com
+# Public IPv4 address of this server
+PUBLIC_ADDRESS=
+# Make one with: openssl rand -hex 32
+TURN_SECRET=
