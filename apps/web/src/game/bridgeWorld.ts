@@ -104,6 +104,7 @@ export class BridgeWorld implements World {
   private readonly facade = facadeTexture();
   private readonly halfDiagonal: number;
   private visuals: Visuals | null = null;
+  private built = 0;
   readonly finish: World['finish'];
 
   constructor(private readonly data: BridgeData, startMetres = 0, route = 'loop') {
@@ -148,8 +149,16 @@ export class BridgeWorld implements World {
     return this.tiles.size;
   }
 
-  async preload(x: number, z: number): Promise<void> {
-    await this.store.preload(x, z, 420);
+  /** Every named route in the map */
+  get routes(): MapManifest['routes'] {
+    return this.data.manifest.routes;
+  }
+  get streaming(): { built: number; waiting: number } {
+    return { built: this.built, waiting: this.store.fetching + this.waiting.length };
+  }
+
+  async preload(x: number, z: number, onStep?: (done: number, total: number) => void): Promise<void> {
+    await this.store.preload(x, z, 420, onStep);
     while (this.waiting.length) this.buildNext();
   }
 
@@ -215,6 +224,7 @@ export class BridgeWorld implements World {
     }
     this.root.add(group);
     this.tiles.set(loaded.key, loaded);
+    this.built++;
     this.dress(loaded);
   }
 

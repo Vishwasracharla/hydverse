@@ -1,4 +1,4 @@
-import type { PlayerInput } from '@hydverse/sim';
+import { IDLE, type PlayerInput } from '@hydverse/sim';
 
 export const ACTIONS = {
   forward: 'Forward / accelerate',
@@ -13,6 +13,9 @@ export const ACTIONS = {
   map: 'Map',
   talk: 'Talk',
   camera: 'Change camera',
+  photo: 'Photo mode',
+  hide: 'Hide the display',
+  help: 'Show keys',
 } as const;
 export type Action = keyof typeof ACTIONS;
 export type Bindings = Record<Action, string>;
@@ -20,7 +23,11 @@ export type Bindings = Record<Action, string>;
 export const DEFAULT_BINDINGS: Bindings = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', space: 'Space',
   interact: 'KeyE', ride: 'KeyF', recover: 'KeyR', map: 'KeyM', talk: 'KeyV', camera: 'KeyC',
+  photo: 'KeyP', hide: 'KeyG', help: 'KeyH',
 };
+/** Added after keys could first be saved, so a saved choice may already use their usual key. */
+const LATER: readonly Action[] = ['photo', 'hide', 'help'];
+const SPARE = ['KeyP', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyO', 'KeyI', 'KeyY', 'KeyN', 'KeyB', 'KeyT', 'KeyX', 'KeyZ'];
 /** Always work as well as the chosen keys. */
 const ALTERNATES: Record<string, Action> = { ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right', ShiftRight: 'sprint' };
 const RESERVED = new Set(['Escape', 'Tab', ...Object.keys(ALTERNATES)]);
@@ -39,6 +46,10 @@ export function parseBindings(text: string | null): Bindings {
     const saved = JSON.parse(text ?? '{}') as Partial<Record<string, unknown>>;
     const merged = { ...DEFAULT_BINDINGS };
     for (const a of Object.keys(ACTIONS) as Action[]) if (typeof saved[a] === 'string') merged[a] = saved[a];
+    for (const a of LATER) {
+      const taken = (code: string) => (Object.keys(merged) as Action[]).some((b) => b !== a && merged[b] === code);
+      if (typeof saved[a] !== 'string' && taken(merged[a])) merged[a] = SPARE.find((c) => !taken(c)) ?? merged[a];
+    }
     const usable = new Set(Object.values(merged)).size === Object.keys(merged).length && !Object.values(merged).some((c) => RESERVED.has(c));
     return usable ? merged : { ...DEFAULT_BINDINGS };
   } catch {
@@ -68,6 +79,8 @@ export class Input {
   bindings = loadBindings();
   /** Set while a menu is open. */
   paused = false;
+  /** Photo mode: the keys move the camera, and dragging turns it. */
+  photo = false;
   private readonly held = new Set<string>();
   private readonly pressed = new Set<Action>();
   private readonly abort = new AbortController();
@@ -75,7 +88,11 @@ export class Input {
   private freeing = false;
   private talkKey: string | null = null;
 
-  constructor(canvas: HTMLCanvasElement, on: { look(dx: number, dy: number): void; map(): void; camera(): void; menu(): void; talk(down: boolean): void }) {
+  constructor(canvas: HTMLCanvasElement, on: {
+    look(dx: number, dy: number): void; camera(): void; menu(): void; talk(down: boolean): void; zoom(by: number): void;
+    /** Keys that open or change something on the display */
+    show(what: 'map' | 'photo' | 'hide' | 'help'): void;
+  }) {
     const { signal } = this.abort;
     const clear = () => {
       this.held.clear();
@@ -96,11 +113,14 @@ export class Input {
         return on.menu();
       }
       const action = this.actionFor(e.code);
-      if (!action) return;
+      if (!action) {
+        this.held.add(e.code);
+        return;
+      }
       e.preventDefault();
       this.held.add(e.code);
       if (e.repeat) return;
-      if (action === 'map') on.map();
+      if (action === 'map' || action === 'photo' || action === 'hide' || action === 'help') on.show(action);
       else if (action === 'camera') on.camera();
       else if (action === 'talk') {
         this.talkKey = e.code;
@@ -116,7 +136,7 @@ export class Input {
     document.addEventListener('visibilitychange', clear, { signal });
     canvas.addEventListener('click', () => {
       // Refused by some browsers straight after Escape. The game works without it.
-      if (!this.paused) void Promise.resolve(canvas.requestPointerLock?.()).catch(() => {});
+      if (!this.paused && !this.photo) void Promise.resolve(canvas.requestPointerLock?.()).catch(() => {});
     }, { signal });
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement) return;
@@ -129,8 +149,16 @@ export class Input {
       if (!this.paused && document.hasFocus()) on.menu();
     }, { signal });
     document.addEventListener('mousemove', (e) => {
-      if (document.pointerLockElement === canvas) on.look(e.movementX, e.movementY);
+      if (document.pointerLockElement === canvas || (dragging && this.photo)) on.look(e.movementX, e.movementY);
     }, { signal });
+    let dragging = false;
+    canvas.addEventListener('pointerdown', () => { dragging = true; }, { signal });
+    for (const end of ['pointerup', 'pointercancel', 'blur'] as const) window.addEventListener(end, () => { dragging = false; }, { signal });
+    canvas.addEventListener('wheel', (e) => {
+      if (!this.photo) return;
+      e.preventDefault();
+      on.zoom(Math.sign(e.deltaY));
+    }, { signal, passive: false });
   }
 
   /** Sent straight away rather than once a frame, because frames stop in a hidden tab. */
@@ -165,8 +193,21 @@ export class Input {
     return [...this.held].some((c) => this.actionFor(c) === action);
   }
 
+  /** Which way the photo camera is asked to go. E and Q also work for up and down. */
+  photoMove(): { forward: number; right: number; up: number; fast: boolean } {
+    const down = (a: Action) => Number(this.holds(a));
+    return {
+      forward: down('forward') - down('back'), right: down('right') - down('left'),
+      up: Number(this.held.has('KeyE') || this.holds('space')) - Number(this.held.has('KeyQ')), fast: this.holds('sprint'),
+    };
+  }
+
   /** Reads one step. Single presses are handed out once. */
   read(yaw: number): PlayerInput {
+    if (this.photo) {
+      this.pressed.clear();
+      return { ...IDLE, yaw };
+    }
     const down = new Set([...this.held].map((c) => this.actionFor(c)));
     const once = (a: Action) => this.pressed.delete(a);
     return {

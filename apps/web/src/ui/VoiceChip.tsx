@@ -1,22 +1,33 @@
 import type { OnlineRoom } from '../game/online';
 
+function Mic({ off }: { off: boolean }) {
+  return (
+    <svg className="mic" viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="5.5" y="1.5" width="5" height="8" rx="2.5" />
+      <path d="M3 7.5a5 5 0 0 0 10 0M8 12.5V15" />
+      {off && <path d="M2 2l12 12" />}
+    </svg>
+  );
+}
+
 /** Shows the microphone's true state at all times, and who is talking nearby. */
 export function VoiceChip({ online, talkKey }: { online: OnlineRoom; talkKey: string }) {
   const { voice, roster } = online;
   if (!voice || voice.state === 'unavailable') return null;
   const names = voice.speakers.map((id) => roster.find((r) => r.id === id)?.name).filter(Boolean);
   return (
-    <div className="voice-chip">
+    <div className="voice">
+      {names.length > 0 && <p className="plate small" role="status">{names.join(', ')} talking</p>}
       {voice.mic === 'on' ? (
-        <p className="chip" data-testid="mic">
+        <p className={`plate small${voice.talking ? ' live' : ''}`} data-testid="mic">
+          <Mic off={!voice.talking && voice.mode === 'open'} />
           {voice.state !== 'ready' ? 'Voice connecting…'
-            : voice.talking ? <span className="live">{voice.mode === 'open' ? `Microphone live · ${talkKey} mutes` : 'You are talking'}</span>
+            : voice.talking ? (voice.mode === 'open' ? `Microphone live · ${talkKey} mutes` : 'You are talking')
               : voice.mode === 'open' ? `Muted · ${talkKey} unmutes` : `Hold ${talkKey} to talk`}
         </p>
       ) : (
-        <button type="button" disabled={voice.mic === 'asking'} onClick={() => void voice.enableMic()}>Turn on microphone</button>
+        <button type="button" className="quiet" disabled={voice.mic === 'asking'} onClick={() => void voice.enableMic()}><Mic off />Turn on microphone</button>
       )}
-      {names.length > 0 && <p className="chip" role="status">{names.join(', ')} talking</p>}
     </div>
   );
 }

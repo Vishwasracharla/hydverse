@@ -19,8 +19,10 @@ export interface World {
   /** Set while map files cannot be fetched. */
   readonly problem: string | null;
   readonly loadedTiles: number;
+  /** Tiles turned into meshes so far, and tiles still on their way. Only for scenes that stream. */
+  readonly streaming?: { built: number; waiting: number };
   /** Resolves when the ground around a point is ready to stand on. */
-  preload(x: number, z: number): Promise<void>;
+  preload(x: number, z: number, onStep?: (done: number, total: number) => void): Promise<void>;
   /** Streams and shows tiles around a moving point. Returns how many are drawn. */
   update(x: number, z: number, vx: number, vz: number, distance: number): number;
   setMaterials(kind: GraphicsSettings['materials']): void;

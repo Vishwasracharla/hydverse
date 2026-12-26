@@ -24,7 +24,7 @@ export function Friends(p: Props) {
         <h2 id="friends-title">{p.online ? 'Your room' : 'Play with friends'}</h2>
         <button type="button" onClick={() => dialog.current?.close()}>{p.online ? 'Back to game' : 'Close'}</button>
       </header>
-      {p.error && <p className="chip alert" role="alert">{p.error}</p>}
+      {p.error && <p className="problem" role="alert">{p.error}</p>}
       {p.online ? <InRoom {...p} online={p.online} /> : <Enter {...p} />}
     </dialog>
   );

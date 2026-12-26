@@ -42,6 +42,8 @@ test('graphics options change the drawing buffer and tiles', async ({ page }) =>
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByLabel('Max resolution').selectOption('960x540');
   await expect.poll(size).toBe('960x540');
+  // Measurements live in the developer panel, which also opens over a menu.
+  await page.keyboard.press('F3');
   const chunks = async () => Number(await page.locator('dl div', { hasText: 'Active chunks' }).locator('dd').textContent());
   await expect.poll(chunks).toBeGreaterThan(0);
   const before = await chunks();

@@ -25,6 +25,10 @@ export class TileStore {
   get size(): number {
     return this.buffers.size;
   }
+  /** Tiles being fetched now */
+  get fetching(): number {
+    return this.active.size;
+  }
   get problem(): string | null {
     return this.failures >= 3 ? 'Part of the map cannot be loaded. Check your connection. Retrying…' : null;
   }
@@ -89,8 +93,10 @@ export class TileStore {
   }
 
   /** Loads the tiles around a point and rejects if any fails. */
-  async preload(x: number, z: number, radius: number): Promise<void> {
-    await Promise.all([...this.entries].filter(([, t]) => this.distance(t, x, z) < radius).map(([key]) => this.load(key)));
+  async preload(x: number, z: number, radius: number, onStep?: (done: number, total: number) => void): Promise<void> {
+    const wanted = [...this.entries].filter(([, t]) => this.distance(t, x, z) < radius);
+    let done = 0;
+    await Promise.all(wanted.map(([key]) => this.load(key).then(() => onStep?.(++done, wanted.length))));
   }
 
   dispose(): void {
