@@ -5,6 +5,7 @@ import {
   roundPlayer, roundVehicle, type JoinRequest, type PlayerRow, type RosterEntry, type Snapshot, type VehicleRow, type Welcome,
 } from '@hydverse/protocol';
 import { FixedStepper, GameSim, IDLE, ROOM_VEHICLES, arrival, parkedVehicle, type PlayerInput } from '@hydverse/sim';
+import type { Place, VoiceHouse, VoiceRoom } from '@hydverse/voice';
 import type { ServerMap } from './map';
 
 export interface RoomConfig {
@@ -14,6 +15,9 @@ export interface RoomConfig {
   maxRooms: number;
   inviteMinutes: number;
   reconnectSeconds?: number;
+  voice?: VoiceHouse | null;
+  /** Receives names and a reason. Never audio or positions. */
+  onReport?: (report: { room: string; by: string; about: string; reason: string }) => void;
 }
 
 interface Member extends RosterEntry {
@@ -38,6 +42,7 @@ export class BridgeRoom extends Room {
   override patchRate = null;
   override maxMessagesPerSecond = 120;
   sim!: GameSim;
+  voice: VoiceRoom | null = null;
   readonly members = new Map<string, Member>();
   private readonly stepper = new FixedStepper();
   private readonly sent = new Map<number, string>();
@@ -47,7 +52,7 @@ export class BridgeRoom extends Room {
   private counted = false;
 
   override async onCreate(): Promise<void> {
-    const { map, maxRooms, inviteMinutes } = BridgeRoom.config;
+    const { map, maxRooms, inviteMinutes, voice } = BridgeRoom.config;
     if (openRooms >= maxRooms) throw new ServerError(REFUSED.busy, 'The server is full. Try again later.');
     openRooms++;
     this.counted = true;
@@ -58,6 +63,14 @@ export class BridgeRoom extends Room {
     this.sim = await GameSim.create(map.provider, map.roads);
     ROOM_VEHICLES.forEach((kind, i) => this.sim.addVehicle(`${kind}-${i}`, kind, parkedVehicle(map.route, i)));
 
+    const nameOf = (id: string) => this.members.get(id)?.name ?? 'Unknown';
+    this.voice = (await voice?.openRoom((by, about, reason) =>
+      BridgeRoom.config.onReport?.({ room: this.roomId, by: nameOf(by), about: nameOf(about), reason })).catch(() => null)) ?? null;
+
+    this.onMessage('voice', (client, message: unknown) => {
+      const m = this.members.get(client.sessionId);
+      if (m && this.voice?.receive(m.id, message) === false && ++m.badMessages > 20) client.leave(4400, 'Invalid messages');
+    });
     this.onMessage('ready', (client) => this.welcome(client));
     this.onMessage('input', (client, message: unknown) => {
       const m = this.members.get(client.sessionId);
@@ -105,6 +118,8 @@ export class BridgeRoom extends Room {
     m.away = true;
     m.ready = false;
     m.queue.reset();
+    // Without a control connection nobody could stop the audio, so it ends now.
+    this.voice?.disconnect(m.id);
     this.shareRoster();
     // The seat and avatar stay for a while. onLeave runs if nobody comes back.
     this.allowReconnection(client, BridgeRoom.config.reconnectSeconds ?? RECONNECT_SECONDS).catch(() => {});
@@ -121,6 +136,7 @@ export class BridgeRoom extends Room {
   override onLeave(client: Client): void {
     const m = this.members.get(client.sessionId);
     if (!m) return;
+    this.voice?.leave(m.id);
     this.sim.removePlayer(m.id);
     this.members.delete(m.id);
     if (m.host) {
@@ -133,6 +149,7 @@ export class BridgeRoom extends Room {
   override onDispose(): void {
     if (this.counted) openRooms--;
     this.setTimestep();
+    this.voice?.close();
     this.sim?.dispose();
   }
 
@@ -150,9 +167,10 @@ export class BridgeRoom extends Room {
     m.ready = true;
     m.full = true;
     const message: Welcome = {
-      id: m.id, code: this.roomId, expiresAt: this.expiresAt, build: BridgeRoom.config.build, roster: this.roster(),
+      id: m.id, code: this.roomId, expiresAt: this.expiresAt, build: BridgeRoom.config.build, roster: this.roster(), voice: this.voice !== null,
       vehicles: this.sim.vehicles.map((v) => ({ kind: v.kind, state: roundVehicle(v.state()) })),
     };
+    this.voice?.join(m.id, (v) => m.client.send('voice', v));
     client.send('welcome', message);
   }
 
@@ -162,6 +180,12 @@ export class BridgeRoom extends Room {
     // Someone who dropped out while driving brakes instead of rolling on.
     for (const m of this.members.values()) inputs.set(m.id, m.away ? { ...IDLE, space: this.sim.players.get(m.id)?.seat != null } : m.queue.next());
     this.sim.step(inputs);
+    // Every step, so a teleport or recovery changes who can hear at once.
+    if (this.voice) {
+      const places = new Map<string, Place>();
+      for (const m of this.members.values()) if (!m.away) places.set(m.id, this.sim.players.get(m.id)!.body.translation());
+      this.voice.update(places);
+    }
     this.tick++;
     for (const m of this.members.values()) {
       const notice = this.sim.players.get(m.id)?.notice;

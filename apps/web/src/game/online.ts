@@ -1,8 +1,9 @@
 import { Client, type Room } from '@colyseus/sdk';
 import {
-  NetSession, PROTOCOL_VERSION, ROOM_NAME, type JoinRequest, type RosterEntry, type Snapshot, type Welcome,
+  NetSession, PROTOCOL_VERSION, ROOM_NAME, type JoinRequest, type RosterEntry, type Snapshot, type VoiceMessage, type Welcome,
 } from '@hydverse/protocol';
 import type { GameSim, RoutePoint } from '@hydverse/sim';
+import { Voice } from './voice';
 
 /** The built game is served by the game server. During development they run on separate ports. */
 const endpoint = () => (import.meta.env.DEV ? `${location.protocol}//${location.hostname}:2567` : location.origin);
@@ -40,12 +41,23 @@ export class OnlineRoom {
   onChange = () => {};
   /** Called once when the room is gone for good. */
   onEnd = (_reason: string) => {};
+  /** Null when the server has no voice */
+  readonly voice: Voice | null;
   private net: NetSession | null = null;
   private latest: Snapshot;
 
   private constructor(private readonly room: Room, readonly welcome: Welcome, first: Snapshot) {
     this.roster = welcome.roster;
     this.latest = first;
+    this.voice = welcome.voice
+      ? new Voice((message) => {
+        if (this.room.connection.isOpen && !this.reconnecting) this.room.send('voice', message);
+      })
+      : null;
+    if (this.voice) {
+      this.voice.onChange = () => this.onChange();
+      void this.voice.start();
+    }
   }
 
   static async enter(entry: Entry, name: string, mapHash: string): Promise<OnlineRoom> {
@@ -81,6 +93,7 @@ export class OnlineRoom {
       room.onMessage('notice', (text: string) => {
         if (online) online.notice = { text, until: performance.now() + 3000 };
       });
+      room.onMessage('voice', (m: VoiceMessage) => online?.voice?.receive(m));
       room.onMessage('snap', (s: Snapshot) => {
         if (online) return online.snapshot(s);
         if (!welcome) return;
@@ -89,11 +102,15 @@ export class OnlineRoom {
         online.remember();
         resolve(online);
       });
-      room.onDrop(() => online?.setReconnecting(true));
+      room.onDrop(() => {
+        online?.setReconnecting(true);
+        online?.voice?.pause();
+      });
       room.onReconnect(() => room.send('ready'));
       room.onLeave((code) => {
         clearTimeout(timer);
         sessionStorage.removeItem(TOKEN_KEY);
+        online?.voice?.dispose();
         if (!online) reject(new Error(explain('')));
         else if (code !== 4000) online.onEnd('You lost the connection to the room. Join again with the same link while it is still open.');
       });
@@ -121,6 +138,7 @@ export class OnlineRoom {
 
   leave(): void {
     sessionStorage.removeItem(TOKEN_KEY);
+    this.voice?.dispose();
     void this.room.leave().catch(() => {});
   }
   /** For tests: loses the connection as a network fault would. */
@@ -136,6 +154,7 @@ export class OnlineRoom {
     this.remember();
     this.setReconnecting(false);
     this.setRoster(w.roster);
+    void this.voice?.start();
   }
   private snapshot(s: Snapshot): void {
     this.latest = s;

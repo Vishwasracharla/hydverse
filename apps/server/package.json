@@ -8,7 +8,8 @@
     "start": "tsx src/main.ts",
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "start:lan": "tsx src/main.ts --lan"
+    "start:lan": "tsx src/main.ts --lan",
+    "test:voice": "vitest run --config vitest.voice.config.ts"
   },
   "dependencies": {
     "@colyseus/core": "0.18.30",
@@ -16,10 +17,12 @@
     "@colyseus/ws-transport": "0.18.5",
     "@hydverse/protocol": "workspace:*",
     "@hydverse/sim": "workspace:*",
+    "@hydverse/voice": "workspace:*",
     "tsx": "4.23.16"
   },
   "devDependencies": {
     "@colyseus/sdk": "0.18.10",
+    "@playwright/test": "1.66.1",
     "@types/node": "24.0.0",
     "typescript": "7.1.2",
     "vite": "8.4.6",

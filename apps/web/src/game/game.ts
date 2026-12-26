@@ -161,6 +161,7 @@ export class Game {
       look: (dx, dy) => this.bench || this.follow.look(dx, dy),
       map: () => events.onMap(),
       menu: () => events.onMenu(),
+      talk: (down) => this.talk(down),
     });
     this.applySettings(settings);
     if (online) this.settle();
@@ -194,6 +195,13 @@ export class Game {
       this.spawns.push({ vehicle: sim.addVehicle(kind, kind, at), at });
     }
     return player;
+  }
+
+  private talk(down: boolean): void {
+    const voice = this.online?.voice;
+    if (!voice) return;
+    voice.press(down);
+    if (down && voice.mic !== 'on') this.online!.notice = { text: 'Your microphone is off. Turn it on in Room.', until: performance.now() + 3000 };
   }
 
   setBindings(bindings: Bindings): void {
@@ -262,6 +270,8 @@ export class Game {
   /** For the streaming test: moves the first vehicle along the route and reports what is held in memory. */
   readonly debug = {
     drop: () => this.online?.drop(),
+    voice: () => this.online?.voice?.probe() ?? null,
+    id: () => this.player.id,
     place: () => ({
       x: this.shown.x, z: this.shown.z, seat: this.player.seat?.name ?? null, vehicle: this.player.seat?.vehicle.id ?? null,
       others: [...this.figures.values()].filter((f) => f.tag).map((f) => ({ name: f.name, x: f.track.shown.p.x, z: f.track.shown.p.z })),
@@ -394,6 +404,7 @@ export class Game {
     const { p, q } = f.track.shown;
     const { root } = f.model;
     const seat = f.player.seat;
+    f.tag?.material.color.set(this.online?.voice?.speakers.includes(f.player.id) ? '#ffb45e' : '#ffffff');
     root.visible = !seat || seat.vehicle.kind === 'bike';
     if (seat) {
       const a = this.actors.find((x) => x.vehicle === seat.vehicle)!;
@@ -426,6 +437,9 @@ export class Game {
     const { shown } = this;
     const mine = this.player.seat?.vehicle;
     this.follow.update(shown, Math.min(dt, 0.1), (from, direction, max) => this.sim.clearDistance(from, direction, max, mine));
+    this.online?.voice?.update(
+      this.figures.get(this.player.id)!.track.shown.p, this.follow.yaw, new Map([...this.figures].map(([id, f]) => [id, f.track.shown.p])),
+    );
     const v = mine?.body.linvel() ?? { x: 0, z: 0 };
     const activeChunks = this.world.update(shown.x, shown.z, v.x, v.z, this.settings.drawDistance);
     this.renderer.render(this.scene, this.follow.camera);

@@ -22,6 +22,7 @@ pnpm dev                 # open http://localhost:5173, for one player or several
 | F | Ride as passenger | |
 | R | Return to safe ground | Return to the last road position |
 | M | Map | Map |
+| V | Hold to talk, in a room | Same |
 | Esc | Settings, key changes and graphics | Same |
 
 Click the game to look around with the mouse. Without a built map the game opens a labelled synthetic test scene, also available at `/?scene=synthetic`. Add `?start=330` to begin part-way round the loop, in metres, or `?vehicle=bike` to begin on the motorbike.
@@ -32,15 +33,24 @@ Click the game to look around with the mouse. Without a built map the game opens
 pnpm play:lan            # builds the game and lets devices on your Wi-Fi in
 ```
 
-1. Open the printed network address yourself, such as `http://192.168.1.20:2567`, and choose **Play with friends**, then **Create a private room**.
-2. Send the invite link. Your friend must be on the same network. Your firewall may ask to allow port 2567.
+1. Open the printed network address yourself, such as `https://192.168.1.20:2567`. The browser warns that the address is not private, because your own computer made the certificate. Choose the option to continue. Then choose **Play with friends**, then **Create a private room**.
+2. Send the invite link. Your friend must be on the same network and will see the same warning. Your firewall may need to allow port 2567 over TCP and port 2568 over UDP and TCP.
 3. You arrive beside the same car. E drives, F rides as passenger.
 
 A room holds 8 people and is not listed anywhere, so only people with the code can join. Invites work for 6 hours. If someone loses their connection, their seat is kept for 20 seconds, and reloading the page also returns them to it. An empty room closes.
 
-`pnpm play` is the same but accepts only this computer. Neither is meant for the internet: there is no encryption or hosting yet. `PORT`, `MAX_ROOMS` and `INVITE_MINUTES` can be set as environment variables. `/health` reports open rooms and server step time.
+`pnpm play` is the same but accepts only this computer. Neither is meant for the internet: there is no hosting yet. `PORT`, `VOICE_PORT`, `MAX_ROOMS` and `INVITE_MINUTES` can be set as environment variables. `/health` reports open rooms and server step time.
 
 The server decides every position, seat and recovery. Browsers send only key presses and camera direction. If the page and server were built from different code or maps, joining is refused with a message to refresh.
+
+### Voice
+
+Choose **Turn on microphone**, then hold V to talk. **Room** has an always-on mode, and mute, block and report for each person.
+
+- Voices are full at 3 m, fade with distance, and are cut at 25 m. The server stops sending the audio, so turning up the volume does not help.
+- Blocking works both ways and at once. It lasts while you are both in the room. Someone who leaves and joins again is a new person to the server.
+- Nothing is recorded. Reports hold the time, room code, two names and a reason, in `apps/server/reports` on the computer running the game.
+- Microphones need a secure page, so `pnpm play:lan` uses HTTPS and needs `openssl`. Without it, or without the voice program, driving still works.
 
 ## Check it
 
@@ -50,6 +60,7 @@ pnpm test                # includes real-time server tests, about 15 s
 pnpm map:test
 pnpm test:laps           # five simulated laps in each vehicle
 pnpm test:e2e            # behaviour only, not performance
+pnpm test:voice          # real browsers and a test tone through the voice server, about 45 s
 pnpm build
 pnpm bench               # 105 s in installed Chrome, saves to artifacts/bench
 ```

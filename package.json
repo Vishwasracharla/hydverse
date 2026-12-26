@@ -17,6 +17,7 @@
     "typecheck": "pnpm -r --parallel typecheck",
     "test": "pnpm -r --parallel test",
     "test:laps": "pnpm --filter @hydverse/sim test:laps",
+    "test:voice": "pnpm build && pnpm --filter @hydverse/server test:voice",
     "test:e2e": "pnpm --filter @hydverse/web test:e2e",
     "bench": "pnpm --filter @hydverse/web bench"
   }

@@ -11,13 +11,14 @@ export const ACTIONS = {
   ride: 'Ride as passenger',
   recover: 'Return to road',
   map: 'Map',
+  talk: 'Talk',
 } as const;
 export type Action = keyof typeof ACTIONS;
 export type Bindings = Record<Action, string>;
 
 export const DEFAULT_BINDINGS: Bindings = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', space: 'Space',
-  interact: 'KeyE', ride: 'KeyF', recover: 'KeyR', map: 'KeyM',
+  interact: 'KeyE', ride: 'KeyF', recover: 'KeyR', map: 'KeyM', talk: 'KeyV',
 };
 /** Always work as well as the chosen keys. */
 const ALTERNATES: Record<string, Action> = { ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right', ShiftRight: 'sprint' };
@@ -69,13 +70,17 @@ export class Input {
   private readonly held = new Set<string>();
   private readonly pressed = new Set<Action>();
   private readonly abort = new AbortController();
+  private readonly talk: (down: boolean) => void;
+  private talkKey: string | null = null;
 
-  constructor(canvas: HTMLCanvasElement, on: { look(dx: number, dy: number): void; map(): void; menu(): void }) {
+  constructor(canvas: HTMLCanvasElement, on: { look(dx: number, dy: number): void; map(): void; menu(): void; talk(down: boolean): void }) {
     const { signal } = this.abort;
     const clear = () => {
       this.held.clear();
       this.pressed.clear();
+      this.stopTalking();
     };
+    this.talk = on.talk;
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || this.paused) return;
       if (e.target instanceof HTMLElement) {
@@ -94,9 +99,16 @@ export class Input {
       this.held.add(e.code);
       if (e.repeat) return;
       if (action === 'map') on.map();
+      else if (action === 'talk') {
+        this.talkKey = e.code;
+        on.talk(true);
+      }
       else this.pressed.add(action);
     }, { signal });
-    window.addEventListener('keyup', (e) => this.held.delete(e.code), { signal });
+    window.addEventListener('keyup', (e) => {
+      this.held.delete(e.code);
+      if (e.code === this.talkKey) this.stopTalking();
+    }, { signal });
     window.addEventListener('blur', clear, { signal });
     document.addEventListener('visibilitychange', clear, { signal });
     canvas.addEventListener('click', () => {
@@ -114,6 +126,13 @@ export class Input {
     }, { signal });
   }
 
+  /** Sent straight away rather than once a frame, because frames stop in a hidden tab. */
+  private stopTalking(): void {
+    if (this.talkKey === null) return;
+    this.talkKey = null;
+    this.talk(false);
+  }
+
   private actionFor(code: string): Action | undefined {
     return (Object.keys(this.bindings) as Action[]).find((a) => this.bindings[a] === code) ?? ALTERNATES[code];
   }
@@ -122,6 +141,7 @@ export class Input {
     this.paused = paused;
     this.held.clear();
     this.pressed.clear();
+    this.stopTalking();
     if (paused && document.pointerLockElement) document.exitPointerLock();
     // Closing a panel puts focus back on its button, where Space would open it again instead of braking.
     if (!paused && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
@@ -144,6 +164,7 @@ export class Input {
   }
 
   dispose(): void {
+    this.stopTalking();
     this.abort.abort();
     if (document.pointerLockElement) document.exitPointerLock();
   }

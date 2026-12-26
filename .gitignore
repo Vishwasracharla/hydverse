@@ -14,3 +14,5 @@ apps/web/public/maps/
 .venv/
 __pycache__/
 .pytest_cache/
+apps/server/.certs/
+apps/server/reports/

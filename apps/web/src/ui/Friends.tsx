@@ -1,6 +1,7 @@
-import { NAME_LENGTH, parseCode } from '@hydverse/protocol';
+import { NAME_LENGTH, REPORT_REASONS, parseCode, type RosterEntry } from '@hydverse/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { savedName, type Entry, type OnlineRoom } from '../game/online';
+import type { MicState, Voice } from '../game/voice';
 
 interface Props {
   online: OnlineRoom | null;
@@ -8,6 +9,7 @@ interface Props {
   error: string | null;
   invited: string | null;
   build: string;
+  talkKey: string;
   onEnter(entry: Entry, name: string): void;
   onLeave(): void;
   onClose(): void;
@@ -63,7 +65,70 @@ function Enter({ busy, invited, onEnter }: Props) {
   );
 }
 
-function InRoom({ online, build, onLeave }: Props & { online: OnlineRoom }) {
+const MIC_PROBLEM: Partial<Record<MicState, string>> = {
+  denied: 'Your browser blocked the microphone. Allow it from the icon beside the address, then try again. You can still drive and listen.',
+  missing: 'No microphone was found. Connect one, then try again. You can still drive and listen.',
+  insecure: 'Browsers only allow microphones on secure pages. Open the https address that pnpm play:lan prints. You can still drive and listen.',
+};
+
+function VoicePanel({ voice, talkKey }: { voice: Voice; talkKey: string }) {
+  if (voice.state === 'unavailable') return <p>Voice stopped working on the server. Driving is not affected.</p>;
+  return (
+    <>
+      <div className="voice-row">
+        {voice.mic === 'on' ? (
+          <button type="button" onClick={() => voice.disableMic()}>Turn off microphone</button>
+        ) : (
+          <button type="button" className="primary" disabled={voice.mic === 'asking'} onClick={() => void voice.enableMic()}>
+            {voice.mic === 'asking' ? 'Waiting for permission…' : 'Turn on microphone'}
+          </button>
+        )}
+        <label>
+          Talk
+          <select value={voice.mode} onChange={(e) => voice.setMode(e.target.value as Voice['mode'])}>
+            <option value="push">Hold {talkKey}</option>
+            <option value="open">Always on, {talkKey} mutes</option>
+          </select>
+        </label>
+      </div>
+      {MIC_PROBLEM[voice.mic] && <p role="alert">{MIC_PROBLEM[voice.mic]}</p>}
+      {voice.state === 'connecting' && <p role="status">Connecting voice…</p>}
+      {voice.state === 'failed' && (
+        <p role="alert">Voice could not connect. A firewall may be blocking port 2568. <button type="button" onClick={() => void voice.start()}>Try again</button></p>
+      )}
+      <p className="detail">Only people within 25 m can hear you, and voices fade with distance. Nothing is recorded.</p>
+    </>
+  );
+}
+
+function Person({ person, voice }: { person: RosterEntry; voice: Voice }) {
+  const [reporting, setReporting] = useState(false);
+  const [result, setResult] = useState('');
+  const { id, name } = person;
+  const muted = voice.muted.has(id);
+  const blocked = voice.blocked.has(id);
+  const report = async (reason: number) => {
+    setReporting(false);
+    setResult((await voice.report(id, reason)) ? 'Reported and blocked. The report is saved on the computer running this game.' : 'The report could not be sent.');
+  };
+  return (
+    <>
+      <span className="person-actions">
+        <button type="button" disabled={blocked} aria-pressed={muted} aria-label={`${muted ? 'Unmute' : 'Mute'} ${name}`} onClick={() => voice.mute(id, !muted)}>{muted ? 'Unmute' : 'Mute'}</button>
+        <button type="button" aria-pressed={blocked} aria-label={`${blocked ? 'Unblock' : 'Block'} ${name}`} onClick={() => voice.block(id, !blocked)}>{blocked ? 'Unblock' : 'Block'}</button>
+        <button type="button" aria-expanded={reporting} aria-label={`Report ${name}`} onClick={() => setReporting(!reporting)}>Report</button>
+      </span>
+      {reporting && (
+        <span className="reasons" role="group" aria-label={`Why are you reporting ${name}?`}>
+          {REPORT_REASONS.map((r, i) => <button type="button" key={r} onClick={() => void report(i)}>{r}</button>)}
+        </span>
+      )}
+      {result && <span className="detail" role="status">{result}</span>}
+    </>
+  );
+}
+
+function InRoom({ online, build, talkKey, onLeave }: Props & { online: OnlineRoom }) {
   const field = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState(false);
   const { welcome, roster, inviteLink } = online;
@@ -89,11 +154,14 @@ function InRoom({ online, build, onLeave }: Props & { online: OnlineRoom }) {
       </div>
       <p>Code <strong data-testid="code">{welcome.code}</strong>, works until {new Date(welcome.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
       {local && <p className="detail">This link only works on this computer. To invite someone on your Wi-Fi, start the game with pnpm play:lan and open the network address it prints.</p>}
+      <h3>Voice</h3>
+      {online.voice ? <VoicePanel voice={online.voice} talkKey={talkKey} /> : <p>This server is running without voice.</p>}
       <h3>In this room</h3>
       <ul className="roster">
         {roster.map((r) => (
           <li key={r.id}>
-            {r.name}{r.id === welcome.id && ' (you)'}{r.host && ' · host'}{r.away && ' · reconnecting'}
+            <span>{r.name}{r.id === welcome.id && ' (you)'}{r.host && ' · host'}{r.away && ' · reconnecting'}</span>
+            {online.voice && r.id !== welcome.id && !r.away && <Person person={r} voice={online.voice} />}
           </li>
         ))}
       </ul>

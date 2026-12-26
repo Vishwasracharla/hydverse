@@ -9,6 +9,7 @@ import { parseUrl, type GraphicsSettings } from '../game/settings';
 import { SyntheticScene } from '../game/syntheticScene';
 import type { World } from '../game/world';
 import { Friends } from './Friends';
+import { VoiceChip } from './VoiceChip';
 import { MapCanvas } from './MapCanvas';
 import { Settings, Stat } from './Settings';
 
@@ -201,6 +202,8 @@ export function App() {
       {hud?.loading && !online?.reconnecting && <p className="chip progress" role="status">Loading road…</p>}
       {(hud?.notice ?? hud?.prompt) && <p className="chip prompt" role="status">{hud?.notice ?? hud?.prompt}</p>}
 
+      {online && panel !== 'map' && <VoiceChip online={online} talkKey={keyLabel(bindings.talk)} />}
+
       <div className="bottom-left">
         {world && panel !== 'map' && <MapCanvas world={world} view={mapView} full={false} />}
         <p className="chip speed"><strong data-testid="speed">{(hud?.speedKmh ?? 0).toFixed(0)}</strong> km/h</p>
@@ -232,7 +235,7 @@ export function App() {
       )}
       {panel === 'friends' && (
         <Friends
-          online={online} busy={entering} error={entryError} invited={url.join} build={__BUILD_ID__}
+          online={online} busy={entering} error={entryError} invited={url.join} build={__BUILD_ID__} talkKey={keyLabel(bindings.talk)}
           onEnter={(entry, name) => void enter(entry, name)} onLeave={leave}
           onClose={() => { setEntryError(null); setPanel((p) => (p === 'friends' ? null : p)); }}
         />

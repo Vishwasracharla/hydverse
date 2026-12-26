@@ -16,7 +16,7 @@ export default defineConfig({
     },
     {
       command: 'pnpm --filter @hydverse/server start',
-      env: { PORT: '4175', HOST: '127.0.0.1' },
+      env: { PORT: '4175', VOICE_PORT: '4176' },
       url: 'http://127.0.0.1:4175/health',
       reuseExistingServer: false,
     },

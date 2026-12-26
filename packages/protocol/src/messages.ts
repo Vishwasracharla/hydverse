@@ -82,6 +82,8 @@ export interface Welcome {
   build: string;
   vehicles: { kind: VehicleKind; state: VehicleState }[];
   roster: RosterEntry[];
+  /** False when this server has no voice */
+  voice: boolean;
 }
 
 /** Seat is -1 on foot, otherwise vehicle index * 2, plus 1 for the passenger. */

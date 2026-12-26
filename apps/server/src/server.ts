@@ -1,4 +1,5 @@
 import { createReadStream, statSync } from 'node:fs';
+import { createServer as createSecure } from 'node:https';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,10 +44,10 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
-export async function startServer(options: RoomConfig & { host: string; port: number; web?: string }): Promise<RunningServer> {
+export async function startServer(options: RoomConfig & { host: string; port: number; web?: string; tls?: { key: string; cert: string } | null }): Promise<RunningServer> {
   BridgeRoom.config = options;
-  const http = createServer();
-  const colyseus = new Server({ transport: new WebSocketTransport({ server: http, maxPayload: 4096 }), greet: false, gracefullyShutdown: false });
+  const http = options.tls ? createSecure(options.tls) : createServer();
+  const colyseus = new Server({ transport: new WebSocketTransport({ server: http, maxPayload: 16_384 }), greet: false, gracefullyShutdown: false });
   colyseus.define(ROOM_NAME, BridgeRoom);
   await colyseus.listen(options.port, options.host);
 
@@ -60,7 +61,7 @@ export async function startServer(options: RoomConfig & { host: string; port: nu
       const sorted = [...stepTimes].sort((a, b) => a - b);
       const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, build: options.build, rooms: roomCount(), stepMsP95: Math.round(p95 * 1000) / 1000 }));
+      res.end(JSON.stringify({ ok: true, build: options.build, rooms: roomCount(), voice: options.voice?.running ?? false, stepMsP95: Math.round(p95 * 1000) / 1000 }));
     } else {
       serveFile(web, req, res);
     }
@@ -69,6 +70,9 @@ export async function startServer(options: RoomConfig & { host: string; port: nu
   return {
     port: typeof address === 'object' && address ? address.port : options.port,
     colyseus,
-    close: () => colyseus.gracefullyShutdown(false),
+    close: async () => {
+      await colyseus.gracefullyShutdown(false);
+      options.voice?.close();
+    },
   };
 }
