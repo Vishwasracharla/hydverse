@@ -23,7 +23,7 @@ export interface Packed { attributes: Record<string, { array: Float32Array; size
 export type Surface = 'footpath' | 'kerb' | 'paint' | 'shore' | 'wall' | 'trim' | 'glass' | 'sign' | 'name' | 'fine' | 'cable' | 'glow' | 'bridgeTrim' | 'lattice';
 export interface ZoneMesh { surface: Surface; geometry: Packed; /** Tile centre, for parts that are hidden from far away */ x: number; z: number }
 
-export interface ZoneRequest { url: string; tileSize: number; waterY: number; from: [number, number]; /** Colours buildings by where their height comes from */ inspect: boolean }
+export interface ZoneRequest { url: string; tileSize: number; waterY: number; from: [number, number]; /** Side of the square that covers the zone, in metres */ side: number; /** Colours buildings by where their height comes from */ inspect: boolean }
 export interface ZoneResult {
   tiles: [number, number][];
   meshes: ZoneMesh[];

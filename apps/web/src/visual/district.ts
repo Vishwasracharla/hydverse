@@ -11,9 +11,10 @@ import type { Packed, Surface, ZoneFile, ZoneRequest, ZoneResult, ZoneSpec } fro
 
 const FINE_DISTANCE = 170;
 const LATTICE_DISTANCE = 330;
-/** A zone loads when its edge is this near, and is dropped a good deal further out. */
-const LOAD_DISTANCE = 430;
-const DROP_DISTANCE = 760;
+/** A zone is dropped this much further out than it loads, so turning round does not load it again. */
+const DROP_MARGIN = 190;
+/** Zones prepared at the same time. More would take processor time from the game. */
+const PARALLEL = 2;
 const MODELS = ['raintree', 'jacaranda', 'palm', 'bush', 'shrubs', 'boulders', 'boulder', 'slab', 'auto', 'bike', 'traffic', 'busstop', 'foodcart', 'signal', 'utilitybox', 'trashcan', 'manhole', 'watertank'] as const;
 type Own = <T extends { dispose(): void }>(x: T) => T;
 
@@ -199,6 +200,7 @@ export class District {
   private readonly grass: Grass;
   private level = 0;
   private closed = false;
+  private busy = 0;
 
   static async load(library: Library, base: string, hash: string, tileSize: number, surfaces: Record<SurfaceName, THREE.MeshStandardMaterial>, quality: Quality, waterY: number, relief: Relief | null): Promise<District | null> {
     const response = await fetch(`${base}dress.json?v=${hash.slice(0, 12)}`, { cache: 'no-cache' });
@@ -249,20 +251,22 @@ export class District {
 
   /** Waits for the zones around a starting place. */
   async preload(x: number, z: number): Promise<void> {
-    await Promise.all(this.specs.filter((s) => this.distance(s, x, z) < LOAD_DISTANCE).map((s) => this.fetch(s)));
+    await Promise.all(this.specs.filter((s) => this.distance(s, x, z) < this.quality.finish).map((s) => this.fetch(s)));
     while (this.build());
   }
 
   private async fetch(spec: ZoneSpec): Promise<void> {
     if (this.asked.has(spec.id)) return;
     this.asked.add(spec.id);
+    this.busy++;
+    const side = Math.max(spec.maxX - spec.minX, spec.maxZ - spec.minZ) + 1;
     const from: [number, number] = [spec.minX * this.tileSize, spec.minZ * this.tileSize];
     const worker = new Worker(new URL('./zoneWorker.ts', import.meta.url), { type: 'module' });
     try {
       const result = await new Promise<ZoneResult>((resolve, reject) => {
         worker.onmessage = (e: MessageEvent<{ result?: ZoneResult; error?: string }>) => (e.data.result ? resolve(e.data.result) : reject(new Error(e.data.error)));
         worker.onerror = (e) => reject(new Error(e.message || 'The zone builder did not start'));
-        worker.postMessage({ url: new URL(`${this.base}${spec.file}?v=${this.hash.slice(0, 12)}`, location.href).href, tileSize: this.tileSize, waterY: this.waterY, from, inspect: new URLSearchParams(location.search).has('inspect') } satisfies ZoneRequest);
+        worker.postMessage({ url: new URL(`${this.base}${spec.file}?v=${this.hash.slice(0, 12)}`, location.href).href, tileSize: this.tileSize, waterY: this.waterY, from, side: side * this.tileSize, inspect: new URLSearchParams(location.search).has('inspect') } satisfies ZoneRequest);
       });
       if (this.closed || !this.asked.has(spec.id)) return void result.names?.close();
       this.paths.add(spec.id, from, result.paths);
@@ -274,6 +278,7 @@ export class District {
       console.error(this.problem);
     } finally {
       worker.terminate();
+      this.busy--;
     }
   }
 
@@ -327,11 +332,14 @@ export class District {
   }
 
   update(x: number, z: number, ahead: readonly [number, number] = [x, z]): void {
+    let best = Infinity, next: ZoneSpec | null = null;
     for (const s of this.specs) {
       const d = Math.min(this.distance(s, x, z), this.distance(s, ...ahead));
-      if (d < LOAD_DISTANCE) void this.fetch(s);
-      else if (d > DROP_DISTANCE && this.asked.has(s.id)) this.drop(s.id);
+      if (d < this.quality.finish) {
+        if (!this.asked.has(s.id) && d < best) [best, next] = [d, s];
+      } else if (d > this.quality.finish + DROP_MARGIN && this.asked.has(s.id)) this.drop(s.id);
     }
+    if (next && this.busy < PARALLEL) void this.fetch(next);
     this.build();
     for (const { zone, ready } of this.zones.values()) if (ready) zone.update(x, z, this.tileSize);
     this.grass.update(x, z);

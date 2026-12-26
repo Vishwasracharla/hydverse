@@ -1,11 +1,10 @@
 import type { Relief } from '@hydverse/sim';
 import * as THREE from 'three';
 
-const ACROSS = 2048;
 const CELL = 0.5;
 
 /** Marks half-metre squares covered by triangles given in centimetres. One bit each. */
-export function cells(p: readonly number[], from: readonly [number, number]): Uint8Array {
+export function cells(p: readonly number[], from: readonly [number, number], ACROSS: number): Uint8Array {
   const g = new OffscreenCanvas(ACROSS, ACROSS).getContext('2d', { willReadFrequently: true })!;
   g.beginPath();
   for (let i = 0; i < p.length; i += 9) {
@@ -20,10 +19,10 @@ export function cells(p: readonly number[], from: readonly [number, number]): Ui
 
 /** Says which ground in the loaded zones is of one kind. */
 export class Mask {
-  private readonly parts = new Map<string, { x: number; z: number; cells: Uint8Array }>();
+  private readonly parts = new Map<string, { x: number; z: number; across: number; cells: Uint8Array }>();
 
   add(id: string, from: readonly [number, number], marked: Uint8Array): void {
-    this.parts.set(id, { x: from[0], z: from[1], cells: marked });
+    this.parts.set(id, { x: from[0], z: from[1], across: Math.round(Math.sqrt(marked.length * 8)), cells: marked });
   }
   remove(id: string): void {
     this.parts.delete(id);
@@ -31,7 +30,7 @@ export class Mask {
   has(x: number, z: number): boolean {
     for (const p of this.parts.values()) {
       const i = Math.floor((x - p.x) / CELL), j = Math.floor((z - p.z) / CELL);
-      if (i >= 0 && j >= 0 && i < ACROSS && j < ACROSS) return ((p.cells[(j * ACROSS + i) >> 3]! >> (i & 7)) & 1) === 1;
+      if (i >= 0 && j >= 0 && i < p.across && j < p.across && ((p.cells[(j * p.across + i) >> 3]! >> (i & 7)) & 1) === 1) return true;
     }
     return false;
   }

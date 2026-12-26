@@ -32,7 +32,7 @@ const [name = 'now', ...flags] = process.argv.slice(2);
 const flag = (key) => flags.find((f) => f.startsWith(`--${key}=`))?.slice(key.length + 3);
 const views = flag('views') ? JSON.parse(await readFile(flag('views'), 'utf8')) : VIEWS;
 const only = flag('only')?.split(',');
-const out = path.resolve(web, '../../artifacts/visual', name);
+const out = path.resolve(web, '../../artifacts', flag('out') ?? 'visual', name);
 await mkdir(out, { recursive: true });
 const server = await preview({ root: web, preview: { host: '127.0.0.1', port: 0 } });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist', '--enable-gpu'] });

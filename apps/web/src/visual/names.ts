@@ -3,7 +3,7 @@ import type { Station } from './landmarks';
 
 export interface NamePlace { uv: readonly [number, number, number, number]; /** Width divided by height */ aspect: number }
 
-const W = 2048, H = 2048, COLUMNS = 2, ROWS = 36;
+const W = 2048, COLUMNS = 2, ROWS = 36, ROW = 56;
 
 /**
  * Plain name boards from the names in the map source. They are set in one neutral type.
@@ -18,9 +18,11 @@ export function nameSheet(buildings: readonly Footprint[], stations: readonly St
       .map((b) => ({ id: b.id, text: [b.name, b.te].filter(Boolean).join('  '), tone: ['#1d2b36', '#4a1f1a', '#12403a', '#26324f'][b.seed % 4]! })),
   ].slice(0, COLUMNS * ROWS);
   if (!wanted.length) return { place: () => null, bitmap: () => null };
+  // As tall as the names need, so a zone with few names costs little memory.
+  const rows = Math.ceil(wanted.length / COLUMNS), H = Math.min(2048, 2 ** Math.ceil(Math.log2(rows * ROW)));
   const canvas = new OffscreenCanvas(W, H);
   const g = canvas.getContext('2d')!;
-  const [cw, ch] = [W / COLUMNS, H / ROWS];
+  const [cw, ch] = [W / COLUMNS, ROW];
   const places = new Map<string, NamePlace>();
   g.textBaseline = 'middle';
   wanted.forEach(({ id, text, tone }, i) => {

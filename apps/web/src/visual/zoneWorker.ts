@@ -35,7 +35,7 @@ function soup(d: { p: number[]; c?: number[] }): THREE.BufferGeometry {
   return g;
 }
 
-async function build({ url, tileSize, waterY, from, inspect }: ZoneRequest): Promise<ZoneResult> {
+async function build({ url, tileSize, waterY, from, side, inspect }: ZoneRequest): Promise<ZoneResult> {
   const response = await fetch(url);
   if (!response.ok || !response.headers.get('content-type')?.includes('json')) throw new Error(`${url} is missing (${response.status})`);
   const data = (await response.json()) as ZoneFile;
@@ -86,7 +86,7 @@ async function build({ url, tileSize, waterY, from, inspect }: ZoneRequest): Pro
     put('cable', bridge.meshes.cable.build());
     put('glow', bridge.meshes.glow.build());
   }
-  return { tiles: data.tiles, meshes, props: data.props, roofs, bridgeLamps, paths: cells(data.meshes.footpath.p, from), grass: cells(data.meshes.grass.p, from), names: names.bitmap() };
+  return { tiles: data.tiles, meshes, props: data.props, roofs, bridgeLamps, paths: cells(data.meshes.footpath.p, from, side * 2), grass: cells(data.meshes.grass.p, from, side * 2), names: names.bitmap() };
 }
 
 self.onmessage = async (e: MessageEvent<ZoneRequest>) => {
