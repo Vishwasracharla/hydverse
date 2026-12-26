@@ -5,6 +5,10 @@ import { TileStore } from '../src/game/tileStore';
 import { BenchmarkRun } from '../src/game/benchmark';
 import { isSoftwareRenderer } from '../src/game/capabilities';
 import { meetsTarget, percentile, summarize } from '../src/game/frameStats';
+import { Drivetrain } from '../src/game/drivetrain';
+import { FrameLog, likelyCause, type Work } from '../src/game/frameLog';
+import { LoadReport, type Progress } from '../src/game/loading';
+import { DEFAULT_PREFS, parsePrefs, startGraphics } from '../src/game/prefs';
 import { PRESETS, STANDARD_BENCH, internalSize, parseUrl } from '../src/game/settings';
 
 vi.stubGlobal('__BUILD_ID__', 'test');
@@ -93,6 +97,12 @@ describe('key bindings', () => {
     for (const bad of [null, 'nonsense', '{"forward":"KeyS"}', '{"forward":5}', '{"map":"Escape"}']) expect(parseBindings(bad)).toEqual(DEFAULT_BINDINGS);
     expect(parseBindings('{"forward":"KeyI"}').forward).toBe('KeyI');
   });
+  it('moves a newer action aside when its usual key was already chosen', () => {
+    const keys = parseBindings('{"forward":"KeyP"}');
+    expect(keys.forward).toBe('KeyP');
+    expect(keys.photo).not.toBe('KeyP');
+    expect(new Set(Object.values(keys)).size).toBe(Object.keys(keys).length);
+  });
   it('names keys', () => {
     expect(['KeyW', 'ShiftLeft', 'Digit4', 'Space'].map(keyLabel)).toEqual(['W', 'Left Shift', '4', 'Space']);
   });
@@ -135,5 +145,95 @@ describe('tile store', () => {
   });
   it('rejects a damaged file', async () => {
     await expect(make(() => new Response('x')).store.preload(50, 50, 80)).rejects.toThrow('incomplete');
+  });
+});
+
+describe('gears', () => {
+  const run = (d: Drivetrain, from: number, to: number, throttle: number, seconds: number) => {
+    const seen: number[] = [];
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      d.update(from + ((to - from) * t) / seconds, throttle, 'car', 1 / 60);
+      if (seen.at(-1) !== d.gear) seen.push(d.gear);
+      expect(d.revs).toBeGreaterThanOrEqual(0);
+      expect(d.revs).toBeLessThanOrEqual(1);
+    }
+    return seen;
+  };
+  it('climbs one gear at a time, and comes back down to neutral', () => {
+    const d = new Drivetrain();
+    expect(run(d, 0, 33, 1, 8)).toEqual([1, 2, 3, 4, 5]);
+    expect(run(d, 33, 0, 0, 8)).toEqual([5, 4, 3, 2, 1, 0]);
+    expect(d.label).toBe('N');
+  });
+  it('drops the engine speed on an upward change', () => {
+    const d = new Drivetrain();
+    run(d, 0, 6.6, 1, 2);
+    const before = d.revs;
+    run(d, 6.7, 6.7, 1, 1);
+    expect(d.gear).toBe(2);
+    expect(d.revs).toBeLessThan(before - 0.2);
+  });
+  it('does not hunt between gears at any steady speed', () => {
+    for (const throttle of [0, 1]) for (let v = 1; v < 33; v += 0.5) {
+      const d = new Drivetrain();
+      run(d, v, v, throttle, 4);
+      const { gear } = d;
+      expect(run(d, v, v, throttle, 2)).toEqual([gear]);
+    }
+  });
+  it('shows reverse', () => {
+    const d = new Drivetrain();
+    run(d, 0, -3, 0, 1);
+    expect(d.label).toBe('R');
+  });
+});
+
+describe('saved choices', () => {
+  it('keeps good values and repairs the rest', () => {
+    expect(parsePrefs('{"engine":0.3,"voice":7,"showFps":true,"hints":"no"}')).toEqual({ ...DEFAULT_PREFS, engine: 0.3, showFps: true });
+    for (const bad of [null, 'nonsense', 'null', '[]']) expect(parsePrefs(bad)).toEqual(DEFAULT_PREFS);
+  });
+  it('uses saved graphics unless the address chooses them', () => {
+    const saved = JSON.stringify({ ...PRESETS.high, time: 'night', adaptive: false });
+    expect(startGraphics('', saved)).toEqual({ ...PRESETS.high, time: 'night', adaptive: false });
+    expect(startGraphics('?start=30', saved).quality).toBe('high');
+    expect(startGraphics('?quality=low', saved)).toEqual(PRESETS.low);
+    expect(startGraphics('?bench', saved)).toEqual({ ...PRESETS.medium, traffic: 'off' });
+    expect(startGraphics('', '{"quality":"huge"}')).toEqual(PRESETS.medium);
+    expect(startGraphics('', 'nonsense')).toEqual(PRESETS.medium);
+  });
+});
+
+it('never lets the loading figure go back', () => {
+  const seen: Progress[] = [];
+  const report = new LoadReport((p) => seen.push(p));
+  report.at('map');
+  report.at('ground', 3, 4);
+  report.at('scenery', 9, 10);
+  report.at('scenery', 9, 60);
+  report.at('streets');
+  report.at('scenery', 20, 60);
+  report.at('graphics', 5, 5);
+  report.at('picture');
+  const whole = seen.map((p) => p.whole);
+  expect(whole).toEqual([...whole].sort((a, b) => a - b));
+  expect(whole.at(-1)).toBeCloseTo(0.95);
+  expect(seen[5]!.stage).toBe('scenery');
+});
+
+describe('frame log', () => {
+  const none: Work = { tiles: 0, zones: 0, adding: 0, programs: 0, sizes: 0, shadow: 0 };
+  it('names the likely cause of a long frame', () => {
+    expect(likelyCause(90, 80, none, { ...none, tiles: 1 })).toBe('map tile built');
+    expect(likelyCause(90, 80, none, { ...none, programs: 2, zones: 1 })).toBe('2 graphics programs compiled, street zone added');
+    expect(likelyCause(90, 80, none, none)).toBe('game code');
+    expect(likelyCause(90, 5, none, none)).toBe('graphics card or browser');
+  });
+  it('keeps the newest frames and lists only long ones', () => {
+    const log = new FrameLog();
+    for (let i = 0; i < 700; i++) log.add(i, i === 650 ? 100 : 20, 5, none);
+    expect(log.times()).toHaveLength(600);
+    expect(log.long.map((l) => l.at)).toEqual([650]);
+    expect(log.summary().medianFps).toBeCloseTo(50);
   });
 });

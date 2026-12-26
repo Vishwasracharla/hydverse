@@ -4,36 +4,74 @@ import {
 import type { NetSession } from '@hydverse/protocol';
 import * as THREE from 'three';
 import { BenchmarkRun, type BenchmarkResult, type FrameCost } from './benchmark';
-import { FollowCamera, type CameraTarget } from './camera';
+import { FollowCamera, PhotoCamera, type CameraTarget } from './camera';
 import type { Capabilities } from './capabilities';
+import { Drivetrain, REDLINE } from './drivetrain';
+import { FrameLog, type LongFrame, type Work } from './frameLog';
 import { summarize } from './frameStats';
 import { Input, keyLabel, type Bindings } from './input';
+import { breathe, type LoadReport } from './loading';
 import {
   createAvatar, createBeacon, createNameTag, createVehicleModel, disposeModel, disposeNameTag, type AvatarModel, type VehicleModel,
 } from './models';
 import type { OnlineRoom } from './online';
 import { internalSize, type BenchPlan, type GraphicsSettings } from './settings';
-import { EngineSound } from './sound';
 import { Acting, type People } from '../visual/people';
 import { SoloTraffic } from './traffic';
 import { Walkers } from './walkers';
+import { EngineSound, type Volumes } from './sound';
 import { Visuals } from '../visual/visuals';
 import { QUALITY } from '../visual/quality';
 import type { World } from './world';
 
+/** A key and what it does here and now */
+export interface Prompt {
+  key: string;
+  text: string;
+}
+
 export interface HudSnapshot extends FrameCost {
   fps: number;
-  p95Ms: number;
   mode: 'foot' | VehicleKind;
   speedKmh: number;
   road: string;
   roadEnds: boolean;
-  prompt: string | null;
+  prompts: Prompt[];
   notice: string | null;
   loading: boolean;
   problem: string | null;
   internal: { width: number; height: number };
   bench: { phase: 'warm-up' | 'measuring'; secondsLeft: number } | null;
+}
+
+/** What the dial shows, read once a frame */
+export interface Dash {
+  speedKmh: number;
+  /** 0 to 1, where 1 is the red line. Null on foot. */
+  revs: number | null;
+  gear: string;
+  redline: number;
+}
+
+/** Everything the developer panel shows */
+export interface Probe {
+  fps: number;
+  medianFps: number;
+  lowFps: number;
+  /** Milliseconds, oldest first */
+  times: number[];
+  long: readonly LongFrame[];
+  drawCalls: number;
+  triangles: number;
+  textures: number;
+  geometries: number;
+  programs: number;
+  activeChunks: number;
+  tiles: number;
+  tilesWaiting: number;
+  zones: number;
+  zonesPreparing: number;
+  internal: { width: number; height: number };
 }
 
 export interface MapView {
@@ -49,7 +87,10 @@ export interface GameEvents {
   onBenchmark(result: BenchmarkResult): void;
   onContextLost(): void;
   onMenu(): void;
-  onMap(): void;
+  /** A key for the map, photo mode or the display was pressed. */
+  onShow(what: 'map' | 'photo' | 'hide' | 'help'): void;
+  /** The photo camera's field of view changed. */
+  onZoom(degrees: number): void;
 }
 
 const HUD_INTERVAL_MS = 250;
@@ -116,6 +157,16 @@ export class Game {
   private readonly player: Player;
   private readonly actors: { vehicle: Vehicle; model: VehicleModel; track: Track; spin: number; speed: number; push: number; heading: number; sway: number }[];
   private readonly sound = new EngineSound();
+  private readonly drivetrain = new Drivetrain();
+  private readonly log = new FrameLog();
+  private photo: PhotoCamera | null = null;
+  /** Blend shown last, held while a photo stops the solo game */
+  private alpha = 1;
+  private cost: FrameCost = { drawCalls: 0, triangles: 0, activeChunks: 0 };
+  private mainMs = 0;
+  private sizes = 0;
+  /** Set when the tab was hidden, so the gap is not taken for a slow frame */
+  private returned = false;
   /** Temporary drawing scale chosen by the frame time */
   private ease = { scale: 1, since: 0 };
   private readonly figures = new Map<string, Figure>();
@@ -136,11 +187,12 @@ export class Game {
 
   static async create(
     canvas: HTMLCanvasElement, world: World, capabilities: Capabilities, settings: GraphicsSettings, scripted: VehicleKind, events: GameEvents,
-    online: OnlineRoom | null = null,
+    online: OnlineRoom | null = null, report: LoadReport | null = null,
   ): Promise<Game> {
     const [rx, , rz] = world.route[world.startIndex]!;
     const { x, z } = online?.start ?? { x: rx, z: rz };
-    await world.preload(x, z);
+    report?.at('ground');
+    await world.preload(x, z, (done, total) => report?.at('ground', done, total));
     const sim = await GameSim.create(world.provider, world.roads);
     const realistic = settings.materials === 'lit' && !capabilities.software && world.finish !== null;
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: realistic && QUALITY[settings.quality].smooth, powerPreference: 'high-performance' });
@@ -148,6 +200,7 @@ export class Game {
     let visuals: Visuals | null = null;
     let fault: string | null = null;
     if (realistic) {
+      const stop = report?.watchFiles();
       try {
         visuals = await Visuals.load(renderer, scene, settings.quality, settings.time, settings.weather, world.finish, [x, z]);
         world.useVisuals(visuals);
@@ -156,11 +209,13 @@ export class Game {
       } catch (error) {
         console.error('Realistic graphics could not load.', error);
         fault = 'Realistic graphics could not load, so the game is drawn plainly.';
+      } finally {
+        stop?.();
       }
     }
     const game = new Game(renderer, scene, visuals, fault, canvas, world, sim, capabilities, settings, scripted, events, online);
     await game.traffic?.setLevel(settings.traffic);
-    await game.prepare();
+    await game.prepare(report);
     return game;
   }
 
@@ -208,15 +263,17 @@ export class Game {
     });
 
     this.input = new Input(canvas, {
-      look: (dx, dy) => this.bench || this.follow.look(dx, dy),
-      map: () => {
-        // The host picks destinations with the cursor.
-        if (online?.isHost) this.input.freeCursor();
-        events.onMap();
+      look: (dx, dy) => (this.photo ?? (this.bench ? null : this.follow))?.look(dx, dy),
+      zoom: (by) => this.photo && this.setPhotoFov(this.photo.fov + by * 3),
+      show: (what) => {
+        // Places on the map are picked with the cursor.
+        if (what === 'map' && (!online || online.isHost)) this.input.freeCursor();
+        events.onShow(what);
       },
       camera: () => this.follow.next(),
       menu: () => events.onMenu(),
       talk: (down) => this.talk(down),
+      voice: () => this.online?.voice?.nextStyle(),
     });
     this.applySettings(settings);
     if (online) this.settle();
@@ -229,6 +286,7 @@ export class Game {
       this.events.onContextLost();
     }, { signal });
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.returned = true;
       if (document.hidden && this.bench) this.bench.hidden = true;
     }, { signal });
     this.observer = new ResizeObserver(() => this.resize());
@@ -239,7 +297,7 @@ export class Game {
    * Builds every graphics program while the loading screen is up, then starts drawing.
    * Left to the first frame, they build one after another and stop the game for seconds.
    */
-  private async prepare(): Promise<void> {
+  private async prepare(report: LoadReport | null = null): Promise<void> {
     const mine = ++this.preparing;
     const { renderer, scene, visuals, shown } = this;
     const { camera } = this.follow;
@@ -247,7 +305,17 @@ export class Game {
     if (visuals) {
       // The camera has not moved yet, and streaming around its old place would drop the scenery just loaded.
       visuals.update(new THREE.Vector3(shown.x, shown.y + 2, shown.z), shown.x, shown.y, shown.z, 0);
+      report?.at('graphics');
+      await breathe();
+      const ready = report && setInterval(() => {
+        const all = renderer.info.programs ?? [];
+        report.at('graphics', all.filter((p) => (p as unknown as { isReady(): boolean }).isReady()).length, all.length);
+      }, 120);
       await renderer.compileAsync(scene, camera).catch(() => {});
+      if (ready) clearInterval(ready);
+      if (this.abort.signal.aborted || mine !== this.preparing) return;
+      report?.at('picture');
+      await breathe();
       if (this.abort.signal.aborted || mine !== this.preparing) return;
       // One full picture with nothing culled also builds the shadow programs and uploads the geometry.
       const before: [THREE.Object3D, boolean, boolean][] = [];
@@ -271,6 +339,7 @@ export class Game {
       if (this.abort.signal.aborted || mine !== this.preparing) return;
     }
     this.lastFrameMs = null;
+    this.log.reset(this.work());
     renderer.setAnimationLoop((now) => this.frame(now));
   }
 
@@ -335,12 +404,90 @@ export class Game {
     this.resize();
   }
 
-  setSound(on: boolean): void {
-    this.sound.enabled = on;
+  setVolumes(volumes: Volumes): void {
+    this.sound.volumes = volumes;
+  }
+
+  /** Lets the player fly the camera. Alone the game holds still. In a room it goes on without their keys. */
+  setPhoto(on: boolean): number {
+    if (on !== !!this.photo && !this.bench) {
+      if (on) this.input.freeCursor();
+      this.input.photo = on;
+      this.photo = on ? new PhotoCamera(this.follow.camera) : null;
+    }
+    return this.follow.camera.fov;
+  }
+  setPhotoFov(degrees: number): void {
+    if (!this.photo) return;
+    this.photo.fov = degrees;
+    this.events.onZoom(this.photo.fov);
+  }
+
+  /** Draws the present view once, at least 1920 pixels wide, with the map credit written on it. */
+  async picture(): Promise<Blob | null> {
+    const { renderer, scene, canvas, internal } = this, { camera } = this.follow;
+    const width = Math.max(1920, internal.width), height = Math.round((width * canvas.clientHeight) / canvas.clientWidth);
+    const page = document.createElement('canvas');
+    page.width = width;
+    page.height = height;
+    const g = page.getContext('2d')!;
+    renderer.setSize(width, height, false);
+    renderer.render(scene, camera);
+    g.drawImage(canvas, 0, 0);
+    renderer.setSize(internal.width, internal.height, false);
+    renderer.render(scene, camera);
+    this.sizes++;
+    const text = `HYDverse${this.world.id === 'hyd-bridge' ? ' · Map data © OpenStreetMap contributors, Overture Maps Foundation' : ''}`;
+    g.font = '500 20px system-ui, sans-serif';
+    const w = g.measureText(text).width;
+    g.fillStyle = 'rgb(17 22 24 / 0.62)';
+    g.fillRect(width - w - 28, height - 38, w + 28, 38);
+    g.fillStyle = '#f4f1ea';
+    g.textBaseline = 'middle';
+    g.fillText(text, width - w - 14, height - 18);
+    return new Promise((resolve) => page.toBlob(resolve, 'image/png'));
+  }
+
+  dash(): Dash {
+    const { shown, drivetrain } = this, kind = shown.mode === 'foot' ? null : shown.mode;
+    return { speedKmh: Math.abs(shown.speed) * 3.6, revs: kind && drivetrain.revs, gear: drivetrain.label, redline: kind ? REDLINE[kind] : 0 };
+  }
+
+  /** Where the prompt belongs on screen, as parts of its width and height. Null when that place is out of view. */
+  promptSpot(): { x: number; y: number } | null {
+    const { player, sim, follow } = this;
+    const vehicle = player.seat?.vehicle ?? sim.vehicleInReach(player, 'driver') ?? sim.vehicleInReach(player, 'passenger');
+    const a = this.actors.find((x) => x.vehicle === vehicle);
+    if (!a || (follow.inside && player.seat)) return null;
+    const at = this.spot.copy(a.track.shown.p);
+    // Over the roof, or over the head of whoever is riding.
+    at.y += vehicle!.kind === 'car' ? 0.8 : player.seat ? 1.35 : 1;
+    at.project(follow.camera);
+    return at.z > 1 || Math.abs(at.x) > 1 || Math.abs(at.y) > 1 ? null : { x: (at.x + 1) / 2, y: (1 - at.y) / 2 };
+  }
+  private readonly spot = new THREE.Vector3();
+
+  probe(): Probe {
+    const { memory, programs } = this.renderer.info, zones = this.visuals?.district?.counts;
+    return {
+      ...this.log.summary(), ...this.cost, times: this.log.times(), long: this.log.long,
+      textures: memory.textures, geometries: memory.geometries, programs: programs?.length ?? 0,
+      tiles: this.world.loadedTiles, tilesWaiting: this.world.streaming?.waiting ?? 0,
+      zones: zones?.ready ?? 0, zonesPreparing: zones?.preparing ?? 0, internal: this.internal,
+    };
+  }
+
+  private work(): Work {
+    const zones = this.visuals?.district?.counts;
+    return {
+      tiles: this.world.streaming?.built ?? 0, zones: zones?.ready ?? 0, adding: zones?.adding ? 1 : 0,
+      programs: this.renderer.info.programs?.length ?? 0, sizes: this.sizes, shadow: this.visuals?.sky.sun.shadow.mapSize.x ?? 0,
+    };
   }
 
   startBenchmark(plan: BenchPlan): void {
     if (this.online) return;
+    this.setPhoto(false);
     this.reset();
     this.ease = { scale: 1, since: 0 };
     this.resize();
@@ -435,6 +582,8 @@ export class Game {
     this.visuals?.dispose();
     this.sim.dispose();
     this.renderer.dispose();
+    // Choosing another place makes a new canvas, and browsers allow only a few of these at once.
+    this.renderer.forceContextLoss();
   }
 
   private resize(): void {
@@ -444,6 +593,7 @@ export class Game {
     if (next.width === this.internal.width && next.height === this.internal.height) return;
     if (this.bench) this.bench.resized = true;
     this.internal = next;
+    this.sizes++;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(next.width, next.height, false);
     this.follow.camera.aspect = clientWidth / clientHeight;
@@ -568,7 +718,7 @@ export class Game {
     const { root } = f.model;
     const seat = f.player.seat;
     f.tag?.material.color.set(this.online?.voice?.speakers.includes(f.player.id) ? '#ffb45e' : '#ffffff');
-    root.visible = (!seat || seat.vehicle.kind === 'bike') && !(this.follow.inside && f.player === this.player);
+    root.visible = (!seat || seat.vehicle.kind === 'bike') && !(this.follow.inside && !this.photo && f.player === this.player);
     if (seat) {
       const a = this.actors.find((x) => x.vehicle === seat.vehicle)!;
       // Parent to the bike's body, so the rider leans with it.
@@ -634,13 +784,22 @@ export class Game {
     const deltaMs = this.lastFrameMs === null ? 0 : now - this.lastFrameMs;
     this.lastFrameMs = now;
     const started = performance.now();
-    const dt = deltaMs / 1000;
+    // A photo holds the solo game still. In a room the others play on.
+    const still = !!this.photo && !this.net;
+    const dt = still ? 0 : deltaMs / 1000;
+    if (deltaMs > 0 && !this.returned) this.log.add(now, deltaMs, this.mainMs, this.work());
+    this.returned = false;
 
-    const alpha = this.stepper.advance(dt, () => this.step());
-    this.show(alpha, dt);
+    if (!still) this.alpha = this.stepper.advance(dt, () => this.step());
+    this.show(this.alpha, dt);
     const { shown } = this;
     const mine = this.player.seat?.vehicle;
-    this.follow.update(shown, Math.min(dt, 0.1), (from, direction, max) => this.sim.clearDistance(from, direction, max, mine));
+    if (this.photo) {
+      this.photo.update(
+        Math.min(deltaMs / 1000, 0.1), this.input.photoMove(), { x: shown.x, y: shown.y + 1, z: shown.z },
+        (from, direction, max) => this.sim.clearDistance(from, direction, max), (x, z) => this.world.provider.ground?.(x, z) ?? 0,
+      );
+    } else this.follow.update(shown, Math.min(dt, 0.1), (from, direction, max) => this.sim.clearDistance(from, direction, max, mine));
     this.online?.voice?.update(
       this.figures.get(this.player.id)!.track.shown.p, this.follow.yaw, new Map([...this.figures].map(([id, f]) => [id, f.track.shown.p])),
     );
@@ -651,19 +810,29 @@ export class Game {
     const activeChunks = this.world.update(shown.x, shown.z, v.x, v.z, this.settings.drawDistance);
     const { camera } = this.follow;
     const driven = mine && this.player.seat?.name === 'driver' ? mine : null;
-    this.sound.update(mine?.speed ?? 0, driven && (this.bench || this.input.holds('forward')) ? 1 : 0, mine?.kind ?? null, dt);
+    const throttle = driven && !this.photo && (this.bench || this.input.holds('forward')) ? 1 : 0;
+    if (!still) this.drivetrain.update(mine?.speed ?? 0, throttle, mine?.kind ?? null, dt);
+    this.sound.update(mine?.speed ?? 0, throttle, still ? null : mine?.kind ?? null, this.drivetrain.revs);
+    const across = mine ? Math.abs(v.x * Math.cos(mine.heading) + v.z * Math.sin(mine.heading)) : 0;
+    this.sound.hear({
+      kind: mine?.kind ?? null, speed: mine?.speed ?? this.player.speed, raining: this.visuals?.raining ?? 0, dark: this.visuals?.dark ?? false,
+      traffic: this.traffic?.near(shown.x, shown.z, 90) ?? 0, horn: !!driven && this.input.holds('horn'),
+      slide: Math.min(1, Math.max(0, across - 1.2) / 3 + (driven && this.input.holds('space') ? 0.7 : 0)), paused: still,
+    });
     if (this.fixedView) {
       this.follow.camera.position.copy(this.fixedView.from);
       this.follow.camera.lookAt(this.fixedView.at);
     }
     this.visuals?.update(camera.position, this.fixedView ? camera.position.x : shown.x, this.fixedView ? this.world.provider.ground?.(camera.position.x, camera.position.z) ?? 0 : shown.y, this.fixedView ? camera.position.z : shown.z, dt, [shown.x + v.x * 6, shown.z + v.z * 6]);
-    this.traffic?.show(alpha, this.visuals?.dark ?? false, !!this.visuals?.people);
+    this.traffic?.show(this.alpha, this.visuals?.dark ?? false, !!this.visuals?.people);
     if (this.visuals?.people) this.crowd(this.visuals.people, Math.min(dt, 0.1));
     this.renderer.render(this.scene, camera);
 
     const mainMs = performance.now() - started;
     const { calls: drawCalls, triangles } = this.renderer.info.render;
     const cost: FrameCost = { drawCalls, triangles, activeChunks };
+    this.cost = cost;
+    this.mainMs = mainMs;
     if (deltaMs > 0) {
       this.recent.push(deltaMs);
       if (this.recent.length > WINDOW_FRAMES) this.recent.shift();
@@ -708,24 +877,24 @@ export class Game {
     const { shown, player, sim, world } = this;
     const hit = world.roads.nearest(shown.x, shown.y, shown.z);
     const key = this.input.bindings;
-    let prompt: string | null = null;
+    let prompts: Prompt[] = [];
     if (!player.seat) {
       const drive = sim.vehicleInReach(player, 'driver');
       const ride = sim.vehicleInReach(player, 'passenger');
-      prompt = [drive && `${keyLabel(key.interact)}  Drive ${drive.kind}`, ride && `${keyLabel(key.ride)}  Ride as passenger`].filter(Boolean).join('   ') || null;
+      if (drive) prompts.push({ key: keyLabel(key.interact), text: `Drive ${drive.kind}` });
+      if (ride) prompts.push({ key: keyLabel(key.ride), text: 'Ride as passenger' });
     } else if (Math.abs(player.seat.vehicle.speed) < 1.5 && !this.bench) {
-      prompt = `${keyLabel(key.interact)}  Get out`;
+      prompts = [{ key: keyLabel(key.interact), text: 'Get out' }];
     }
     const s = summarize(this.recent);
     this.events.onHud({
       ...cost,
       fps: s.medianFps,
-      p95Ms: s.p95Ms,
       mode: shown.mode,
       speedKmh: Math.abs(shown.speed) * 3.6,
       road: hit?.onRoad ? hit.edge.name ?? 'Unnamed road' : 'Off road',
       roadEnds: !!hit?.onRoad && world.graph.cuts.some((c) => c.way === hit.edge.way && Math.hypot(c.x - shown.x, c.z - shown.z) < 90),
-      prompt,
+      prompts,
       notice: this.notice(),
       loading: !sim.ready(shown.x, shown.z),
       problem: world.problem ?? this.fault,

@@ -312,6 +312,14 @@ export class District {
     this.onChange();
   }
 
+  /** For the developer panel: zones on screen, zones still being prepared, and zones whose parts are being added. */
+  get counts(): { ready: number; preparing: number; adding: number } {
+    let ready = 0;
+    for (const z of this.zones.values()) if (z.ready) ready++;
+    const adding = this.zones.size - ready;
+    return { ready, preparing: this.busy + adding, adding };
+  }
+
   /** How far the visible footpath stands above the ground used by the physics. */
   /** Whether a place on the ground is a footpath */
   footpath(x: number, z: number): boolean {

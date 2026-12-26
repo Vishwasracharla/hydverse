@@ -86,6 +86,11 @@ export class SoloTraffic {
 
   get riders() { return this.level === 'off' ? [] : this.view?.riders ?? []; }
 
+  /** How many are driving close enough to hear */
+  near(x: number, z: number, metres: number): number {
+    return this.level === 'off' ? 0 : this.traffic?.vehicles.filter((v) => v.speed > 1 && Math.hypot(v.x - x, v.z - z) < metres).length ?? 0;
+  }
+
   show(alpha: number, dark: boolean, crowd: boolean): void {
     if (this.level !== 'off') this.view?.show(alpha, this.camera, dark, crowd);
     if (this.view) this.view.root.visible = this.level !== 'off';

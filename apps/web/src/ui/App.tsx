@@ -4,18 +4,27 @@ import { BridgeWorld, loadBridge } from '../game/bridgeWorld';
 import { detectCapabilities } from '../game/capabilities';
 import { Game, type HudSnapshot } from '../game/game';
 import { keyLabel, loadBindings, saveBindings, type Bindings } from '../game/input';
+import { LoadReport, type Progress } from '../game/loading';
 import { OnlineRoom, savedRoom, type Entry } from '../game/online';
+import { placeAt, type Start } from '../game/places';
+import { loadPrefs, saveGraphics, savePrefs, startGraphics } from '../game/prefs';
 import { parseUrl, type GraphicsSettings } from '../game/settings';
 import { SyntheticScene } from '../game/syntheticScene';
 import type { World } from '../game/world';
+import { DevPanel } from './DevPanel';
 import { Friends } from './Friends';
-import { RideChip } from './RideChip';
-import { VoiceChip } from './VoiceChip';
+import { Dial, KeyHints, Prompts } from './Hud';
+import { Loading } from './Loading';
 import { MapCanvas } from './MapCanvas';
+import { Photo } from './Photo';
+import { Places } from './Places';
+import { GoalChip, RideChip, type Goal } from './RideChip';
 import { Settings, Stat } from './Settings';
+import { VoiceChip } from './VoiceChip';
 
 const capabilities = detectCapabilities();
 const url = parseUrl(window.location.search);
+const HINT_MS = 9000;
 
 /** Keeps the address shareable and safe to reload. */
 function showCode(code: string | null) {
@@ -25,21 +34,39 @@ function showCode(code: string | null) {
   window.history.replaceState(null, '', next);
 }
 
-async function loadWorld(): Promise<World> {
+function showStart(start: Start) {
+  const next = new URL(window.location.href);
+  next.searchParams.set('route', start.route);
+  next.searchParams.set('start', String(start.metres));
+  next.searchParams.set('vehicle', start.vehicle);
+  window.history.replaceState(null, '', next);
+}
+
+async function loadWorld(start: Start): Promise<World> {
   if (url.scene === 'synthetic') return new SyntheticScene();
   const data = await loadBridge();
-  return data ? new BridgeWorld(data, url.startMetres, url.route) : new SyntheticScene();
+  return data ? new BridgeWorld(data, start.metres, start.route) : new SyntheticScene();
 }
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
   const [world, setWorld] = useState<World | null>(null);
-  const [settings, setSettings] = useState(url.settings);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  /** A new object starts a new game. */
+  const [start, setStart] = useState<Start>({ route: url.route, metres: url.startMetres, vehicle: url.vehicle });
+  const [settings, setSettings] = useState(() => startGraphics(window.location.search));
   const [bindings, setBindings] = useState(loadBindings);
-  const [sound, setSound] = useState(true);
+  const [prefs, setPrefs] = useState(loadPrefs);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
-  const [panel, setPanel] = useState<'settings' | 'map' | 'friends' | null>(url.join ? 'friends' : null);
+  const [panel, setPanel] = useState<'settings' | 'map' | 'friends' | 'places' | null>(url.join ? 'friends' : null);
+  const [goal, setGoal] = useState<Goal | null>(null);
+  const [photo, setPhoto] = useState(false);
+  const [fov, setFov] = useState(58);
+  const [hidden, setHidden] = useState(false);
+  const [hints, setHints] = useState<'first' | 'all' | null>(null);
+  const [tip, setTip] = useState<string | null>(null);
+  const [dev, setDev] = useState(url.debug);
   const [online, setOnline] = useState<OnlineRoom | null>(null);
   const [entering, setEntering] = useState(false);
   const [entryError, setEntryError] = useState<string | null>(null);
@@ -52,38 +79,66 @@ export function App() {
     if (!game.current) return;
     setResult(null);
     setPanel(null);
+    leavePhoto();
     setBenchRunning(true);
     game.current.startBenchmark(url.plan);
   };
+  const leavePhoto = () => {
+    game.current?.setPhoto(false);
+    photoRef.current = false;
+    setPhoto(false);
+  };
+  /** Keys that belong to the display. Called by the game, so it reads the newest state through references. */
+  const onShow = (what: 'map' | 'photo' | 'hide' | 'help') => {
+    if (what === 'photo') {
+      if (photoRef.current) return leavePhoto();
+      if (!game.current || benchRef.current) return;
+      setFov(game.current.setPhoto(true));
+      photoRef.current = true;
+      setPhoto(true);
+      setPanel(null);
+    } else if (photoRef.current) return;
+    else if (what === 'map') setPanel((p) => (p === 'map' ? null : 'map'));
+    else if (what === 'help') setHints((h) => (h === 'all' ? null : 'all'));
+    else setHidden((h) => !h);
+  };
+  const photoRef = useRef(false);
+  const benchRef = useRef(false);
+  benchRef.current = benchRunning;
 
   useEffect(() => {
     const view = canvas.current;
     if (!capabilities.webgl2 || !view) return;
     let cancelled = false;
-    const start = async () => {
-      const loaded = await loadWorld();
-      const created = await Game.create(view, loaded, capabilities, url.settings, url.vehicle, {
+    const report = new LoadReport((p) => { if (!cancelled) setProgress(p); });
+    const begin = async () => {
+      report.at('map');
+      // Rooms always use the server's own route.
+      const loaded = await loadWorld(online ? { ...start, route: 'loop', metres: 0 } : start);
+      const created = await Game.create(view, loaded, capabilities, settings, start.vehicle, {
         onHud: setHud,
         onBenchmark: (r) => {
           setBenchRunning(false);
           setResult(r);
         },
         onContextLost: () => setFailure('The browser lost its connection to the graphics card. Reload the page to continue.'),
-        onMenu: () => setPanel((p) => (p === 'map' ? null : 'settings')),
-        onMap: () => setPanel((p) => (p === 'map' ? null : 'map')),
-      }, online);
+        onMenu: () => (photoRef.current ? leavePhoto() : setPanel((p) => (p === 'map' ? null : 'settings'))),
+        onShow,
+        onZoom: setFov,
+      }, online, report);
       if (cancelled) return created.dispose();
       game.current = created;
       created.setBindings(loadBindings());
       created.applySettings(settings);
-      created.setSound(sound);
+      created.setVolumes(prefs);
       created.input.pause(pausedRef.current);
       setWorld(loaded);
+      if (prefs.hints && !url.autoBench) setHints('first');
       if (url.debug) Object.assign(window, { hydverse: created.debug });
       if (url.autoBench && !online) startBenchmark();
     };
-    start().catch((error: unknown) => {
-      setFailure(`The game could not start: ${error instanceof Error ? error.message : String(error)}`);
+    begin().catch((error: unknown) => {
+      if (!cancelled) setFailure(`The game could not start: ${error instanceof Error ? error.message : String(error)}`);
     });
     return () => {
       cancelled = true;
@@ -91,9 +146,14 @@ export function App() {
       game.current = null;
       setWorld(null);
       setHud(null);
+      setProgress(null);
+      setHints(null);
+      setGoal(null);
+      photoRef.current = false;
+      setPhoto(false);
     };
-    // Entering or leaving a room starts a new game on a new canvas.
-  }, [online]);
+    // Entering or leaving a room, or choosing another place, starts a new game on a new canvas.
+  }, [online, start]);
 
   const enter = async (entry: Entry, name: string) => {
     setEntering(true);
@@ -130,15 +190,46 @@ export function App() {
     if (token) void enter({ kind: 'resume', token }, '');
   }, []);
 
-  const menuOpen = panel === 'settings' || panel === 'friends' || result !== null;
+  useEffect(() => {
+    if (hints !== 'first') return;
+    const timer = setTimeout(() => setHints(null), HINT_MS);
+    return () => clearTimeout(timer);
+  }, [hints]);
+  // The way back is told once each time, because nothing else on screen can say it.
+  useEffect(() => {
+    if (!hidden) return setTip(null);
+    setTip(`Press ${keyLabel(bindings.hide)} to bring the display back.`);
+    const timer = setTimeout(() => setTip(null), 3000);
+    return () => clearTimeout(timer);
+  }, [hidden, bindings.hide]);
+  // Works in every menu, so it does not go through the game's own keys.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.code !== 'F3' || e.ctrlKey || e.altKey || e.metaKey) return;
+      e.preventDefault();
+      if (!e.repeat) setDev((on) => !on);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+  useEffect(() => {
+    game.current?.setVolumes(prefs);
+    online?.voice?.setVolume(prefs.voice);
+  }, [prefs, online]);
+
+  const menuOpen = panel === 'settings' || panel === 'friends' || panel === 'places' || result !== null;
   const pausedRef = useRef(menuOpen);
   pausedRef.current = menuOpen;
   // Before the screen updates, so a key pressed as a panel closes is not lost.
   useLayoutEffect(() => game.current?.input.pause(menuOpen), [menuOpen]);
   const mapView = useCallback(() => game.current?.mapView() ?? null, []);
+  const dash = useCallback(() => game.current?.dash() ?? null, []);
+  const promptSpot = useCallback(() => game.current?.promptSpot() ?? null, []);
+  const probe = useCallback(() => game.current?.probe() ?? null, []);
 
   const changeSettings = (next: GraphicsSettings) => {
     setSettings(next);
+    saveGraphics(next);
     game.current?.applySettings(next);
   };
   const changeBindings = (next: Bindings) => {
@@ -158,64 +249,86 @@ export function App() {
   }
 
   const synthetic = world?.id === 'SYNTHETIC-M0';
-  const move = [bindings.forward, bindings.left, bindings.back, bindings.right].map(keyLabel).join(' ');
+  const foot = hud?.mode === 'foot';
+  const clear = hidden || photo;
+  const ride = online ? online.state.ride : goal;
+  /** Only the host chooses for a room. A player alone chooses for themselves. */
+  const pick = (at: { x: number; z: number }) => {
+    if (online) return online.setRide(at);
+    const road = world?.roads.snap(at.x, at.z, 120);
+    if (road) setGoal({ x: road.x, z: road.z, name: road.name ?? 'the chosen place' });
+  };
+  const meet = world?.meetingPoint;
   return (
     <>
-      <canvas key={online?.welcome.code ?? 'solo'} ref={canvas} className="view" aria-label="Game view" />
+      <canvas key={`${online?.welcome.code ?? 'solo'}-${start.route}-${start.metres}-${start.vehicle}`} ref={canvas} className="view" aria-label="Game view" />
+      {!world && <Loading progress={progress} place={online ? 'Your room' : url.scene === 'synthetic' ? 'Test scene' : placeAt(start)?.name ?? null} failure={failure} />}
+
       <div className="top-left">
-        {!world && !failure && <p className="chip" role="status">Loading map…</p>}
         {synthetic && (
-          <p className="chip synthetic">
+          <p className="plate synthetic">
             Synthetic test scene. This is not Hyderabad.{url.scene === 'bridge' && ' Run pnpm map:build to build the real map.'}
           </p>
         )}
-        {hud && world && (
-          <p className="chip place">
+        {hud && world && !clear && (
+          <p className={`plate place${hud.road === 'Off road' || hud.road === 'Unnamed road' ? ' plain' : ''}`}>
             <strong data-testid="road">{hud.road}</strong>
             {hud.roadEnds && <span>Map ends ahead</span>}
           </p>
         )}
-        {(failure ?? hud?.problem) && <p className="chip alert" role="alert">{failure ?? hud?.problem}</p>}
-        {capabilities.software && (
-          <p className="chip alert" role="alert">
+        {world && (failure ?? hud?.problem) && <p className="plate alert" role="alert">{failure ?? hud?.problem}</p>}
+        {capabilities.software && !clear && !dev && (
+          <p className="plate alert" role="alert">
             Your browser is drawing without the graphics card, so the game will be slow. Turn on hardware acceleration and restart the browser.
           </p>
         )}
+        {dev && world && !photo && <DevPanel read={probe} renderer={capabilities.renderer} />}
       </div>
 
-      <div className="top-right">
-        <span className="chip fps">{hud?.fps.toFixed(0) ?? '–'} FPS</span>
-        {benchRunning ? (
-          <button type="button" className="primary" onClick={() => { game.current?.cancelBenchmark(); setBenchRunning(false); }}>Cancel benchmark</button>
-        ) : (
-          <>
-            <button type="button" className={online ? undefined : 'primary'} disabled={!world} onClick={() => setPanel('friends')}>
-              {online ? `Room (${online.roster.filter((r) => !r.away).length})` : 'Play with friends'}
-            </button>
-            <button type="button" disabled={!world} onClick={() => setPanel('settings')}>Settings (Esc)</button>
-          </>
-        )}
-      </div>
-
-      {hud?.bench && (
-        <p className="chip progress" role="status">
-          {hud.bench.phase === 'warm-up' ? 'Warming up' : 'Measuring'}: {Math.ceil(hud.bench.secondsLeft)} s left. Keep this tab visible.
-        </p>
+      {!clear && (
+        <div className="top-right">
+          {prefs.showFps && !dev && <span className="plate fps">{hud?.fps.toFixed(0) ?? '–'} FPS</span>}
+          {benchRunning ? (
+            <button type="button" className="primary" onClick={() => { game.current?.cancelBenchmark(); setBenchRunning(false); }}>Cancel benchmark</button>
+          ) : (
+            <>
+              <button type="button" className="quiet" disabled={!world} onClick={() => setPanel('friends')}>
+                {online ? `Room (${online.roster.filter((r) => !r.away).length})` : 'Play with friends'}
+              </button>
+              <button type="button" className="quiet" disabled={!world} onClick={() => setPanel('places')}>Places</button>
+              <button type="button" className="quiet" disabled={!world} onClick={() => setPanel('settings')}>Settings</button>
+            </>
+          )}
+        </div>
       )}
-      {online?.reconnecting && <p className="chip progress alert" role="alert">Connection lost. Reconnecting…</p>}
-      {hud?.loading && !online?.reconnecting && <p className="chip progress" role="status">Loading road…</p>}
-      {(hud?.notice ?? hud?.prompt) && <p className="chip prompt" role="status">{hud?.notice ?? hud?.prompt}</p>}
 
-      {online?.state.ride && <RideChip online={online} view={mapView} />}
-      {online && panel !== 'map' && <VoiceChip online={online} talkKey={keyLabel(bindings.talk)} />}
-
-      <div className="bottom-left">
-        {world && panel !== 'map' && <MapCanvas world={world} view={mapView} full={false} ride={online?.state.ride} />}
-        <p className="chip speed"><strong data-testid="speed">{(hud?.speedKmh ?? 0).toFixed(0)}</strong> km/h</p>
-        <p className="chip keys">
-          {move} move · {keyLabel(bindings.space)} {hud?.mode === 'foot' ? 'jump' : 'handbrake'} · {keyLabel(bindings.recover)} return to road · {keyLabel(bindings.map)} map · {keyLabel(bindings.camera)} camera
-        </p>
+      <div className="top-middle">
+        {!clear && online?.state.ride && <RideChip online={online} view={mapView} />}
+        {!clear && !online && goal && <GoalChip goal={goal} view={mapView} />}
+        {hud?.bench && (
+          <p className="plate count" role="status">
+            {hud.bench.phase === 'warm-up' ? 'Warming up' : 'Measuring'}: {Math.ceil(hud.bench.secondsLeft)} s left. Keep this tab visible.
+          </p>
+        )}
+        {online?.reconnecting && <p className="plate alert" role="alert">Connection lost. Reconnecting…</p>}
+        {hud?.loading && !online?.reconnecting && <p className="plate" role="status">Loading road…</p>}
+        {hud?.notice && <p className="plate" role="status">{hud.notice}</p>}
+        {tip && !photo && <p className="plate" role="status">{tip}</p>}
       </div>
+
+      {!clear && panel !== 'map' && hud && hud.prompts.length > 0 && <Prompts prompts={hud.prompts} spot={promptSpot} />}
+
+      {world && !clear && panel !== 'map' && (
+        <>
+          <div className="bottom-left">
+            <MapCanvas world={world} view={mapView} full={false} ride={ride} turns={prefs.mapTurns} />
+            {online && <VoiceChip online={online} talkKey={keyLabel(bindings.talk)} voiceKey={keyLabel(bindings.voice)} />}
+          </div>
+          {hints && !benchRunning && !menuOpen && <KeyHints bindings={bindings} all={hints === 'all'} foot={foot} />}
+        </>
+      )}
+      {world && !clear && panel !== 'map' && <Dial read={dash} foot={foot} redline={hud?.mode === 'bike' ? 10000 : 7000} />}
+
       {world?.id === 'hyd-bridge' && (
         <p className="credit">
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
@@ -224,27 +337,51 @@ export function App() {
         </p>
       )}
 
-      {world && panel === 'map' && (
+      {world && panel === 'map' && !photo && (
         <div className="map-panel">
-          <MapCanvas world={world} view={mapView} full ride={online?.state.ride} onPick={online?.isHost ? (at) => online.setRide(at) : undefined} />
-          {online?.isHost && (
-            <p className="actions">
-              <span>Click a road to choose where everyone rides next.</span>
-              {world.meetingPoint && <button type="button" onClick={() => online.setRide(world.meetingPoint)}>Ride to {world.meetingPoint.name}</button>}
-              {online.state.ride && <button type="button" onClick={() => online.setRide(null)}>End ride</button>}
-            </p>
-          )}
-          <p>M meeting point · C car · B motorbike ·{online && ' blue: friends · D next stop ·'} blue: metro line and stations · yellow: landmarks · orange squares: the map ends here · {keyLabel(bindings.map)} closes the map</p>
+          <MapCanvas world={world} view={mapView} full ride={ride} onPick={!online || online.isHost ? pick : undefined} />
+          <div className="map-foot">
+            <ul>
+              {meet && <li><i style={{ background: '#f0a04b' }}>M</i>Meeting point</li>}
+              <li><i style={{ background: '#e9e4d6' }}>C</i>Car</li>
+              <li><i style={{ background: '#e9e4d6' }}>B</i>Motorbike</li>
+              {online && <li><i style={{ background: '#7cc4f5' }} />Friends</li>}
+              <li><i style={{ background: '#f07a4b' }}>D</i>{online ? 'Next stop' : 'Your destination'}</li>
+              <li><i className="line" />Metro</li>
+              <li><i className="end" />Map ends</li>
+            </ul>
+            {(!online || online.isHost) && (
+              <p className="actions">
+                <span>{online ? 'Click a road to choose where everyone rides next.' : 'Click a road to set your destination.'}</span>
+                {online && meet && <button type="button" onClick={() => online.setRide(meet)}>Ride to {meet.name}</button>}
+                {online?.state.ride && <button type="button" onClick={() => online.setRide(null)}>End ride</button>}
+                {!online && goal && <button type="button" onClick={() => setGoal(null)}>Clear destination</button>}
+              </p>
+            )}
+            <button type="button" onClick={() => setPanel(null)}>Hide map ({keyLabel(bindings.map)})</button>
+          </div>
         </div>
+      )}
+      {photo && (
+        <Photo
+          fov={fov} online={online !== null} photoKey={keyLabel(bindings.photo)} onClose={leavePhoto}
+          onFov={(v) => game.current?.setPhotoFov(v)} take={() => game.current?.picture() ?? Promise.resolve(null)}
+        />
       )}
       {panel === 'settings' && (
         <Settings
-          hud={hud} capabilities={capabilities} settings={settings} bindings={bindings}
-          online={online !== null}
+          settings={settings} bindings={bindings} prefs={prefs} online={online !== null}
           benchSeconds={url.plan.warmupSeconds + url.plan.durationSeconds}
           onSettings={changeSettings} onBindings={changeBindings} onBenchmark={startBenchmark}
-          sound={sound} onSound={(on) => { setSound(on); game.current?.setSound(on); }}
+          onPrefs={(next) => { setPrefs(next); savePrefs(next); }}
           onReset={() => game.current?.reset()} onClose={() => setPanel((p) => (p === 'settings' ? null : p))}
+        />
+      )}
+      {panel === 'places' && world && (
+        <Places
+          world={world} routes={world instanceof BridgeWorld ? world.routes : {}} start={start} online={online !== null}
+          onStart={(next) => { showStart(next); setPanel(null); setStart(next); }}
+          onClose={() => setPanel((p) => (p === 'places' ? null : p))}
         />
       )}
       {panel === 'friends' && (

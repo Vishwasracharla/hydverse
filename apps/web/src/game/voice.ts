@@ -43,6 +43,8 @@ export class Voice {
   private readonly peers = new Map<string, Peer>();
   private readonly replies = new Map<number, { resolve(data: unknown): void; reject(e: Error): void }>();
   private readonly context = new AudioContext({ latencyHint: 'interactive' });
+  /** This player's own volume for everyone's voice */
+  private readonly out = new GainNode(this.context);
   private readonly abort = new AbortController();
   private n = 0;
   /** Changes on every restart, so work from an older connection stops. */
@@ -57,6 +59,12 @@ export class Voice {
     };
     for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, wake, { signal: this.abort.signal, capture: true });
     wake();
+    this.out.connect(this.context.destination);
+  }
+
+  /** From 0 to 1 */
+  setVolume(level: number): void {
+    this.out.gain.setTargetAtTime(level, this.context.currentTime, 0.04);
   }
 
   /** Connects, or connects again after the game connection returned. The microphone stays on if it was. */
@@ -260,7 +268,7 @@ export class Voice {
     // Silent until the first position arrives.
     const gain = new GainNode(this.context, { gain: 0 });
     const panner = new PannerNode(this.context, { panningModel: 'HRTF', distanceModel: 'linear', rolloffFactor: 0, positionZ: -1 });
-    source.connect(gain).connect(panner).connect(this.context.destination);
+    source.connect(gain).connect(panner).connect(this.out);
     this.peers.set(m.peer, { consumer, element, source, gain, panner, analyser: null });
     this.send({ op: 'ready', peer: m.peer });
   }

@@ -19,7 +19,8 @@ const EYES = { foot: [0, 1.62, 0.1], car: [0.36, 1.2, -0.28], bike: [0, 1.5, 0.0
 const VIEWS = ['near', 'far', 'inside'] as const;
 const RECENTRE_AFTER = 1.5;
 const FOV = 58;
-const FOV_GAIN = 15;
+/** The view widens with speed, unless the player asked their system for less motion. */
+const FOV_GAIN = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 15;
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** Third-person camera. Free orbit on foot, and a spring that settles behind a vehicle. */
@@ -106,5 +107,68 @@ export class FollowCamera {
     this.distance = free < this.distance ? Math.min(this.distance, free) : this.distance + (target - this.distance) * (1 - Math.exp(-4 * dt));
     this.camera.position.copy(this.focus).addScaledVector(this.back, this.distance);
     this.camera.lookAt(this.focus);
+  }
+}
+
+/** Furthest the photo camera goes from the player, in metres */
+export const PHOTO_REACH = 40;
+export const PHOTO_FOV = { min: 18, max: 90 };
+
+/** A camera the player flies by hand, near where they are. */
+export class PhotoCamera {
+  private yaw: number;
+  private pitch: number;
+  private readonly speed = new THREE.Vector3();
+  private readonly step = new THREE.Vector3();
+  private readonly ahead = new THREE.Vector3();
+
+  /** Starts from what the player already sees. */
+  constructor(private readonly camera: THREE.PerspectiveCamera) {
+    camera.getWorldDirection(this.ahead);
+    this.yaw = Math.atan2(this.ahead.x, -this.ahead.z);
+    this.pitch = Math.asin(THREE.MathUtils.clamp(this.ahead.y, -1, 1));
+    this.fov = camera.fov;
+  }
+
+  get fov(): number {
+    return this.camera.fov;
+  }
+  set fov(degrees: number) {
+    this.camera.fov = THREE.MathUtils.clamp(degrees, PHOTO_FOV.min, PHOTO_FOV.max);
+    this.camera.updateProjectionMatrix();
+  }
+
+  look(dx: number, dy: number): void {
+    // Finer when zoomed in.
+    const k = 0.004 * (this.camera.fov / 58);
+    this.yaw += dx * k;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * k, -1.5, 1.5);
+  }
+
+  update(
+    dt: number, move: { forward: number; right: number; up: number; fast: boolean }, centre: { x: number; y: number; z: number },
+    clear: (from: THREE.Vector3, direction: THREE.Vector3, max: number) => number, ground: (x: number, z: number) => number,
+  ): void {
+    const { camera, speed, step, ahead } = this, at = camera.position;
+    const flat = Math.cos(this.pitch);
+    ahead.set(Math.sin(this.yaw) * flat, Math.sin(this.pitch), -Math.cos(this.yaw) * flat);
+    step.copy(ahead).multiplyScalar(move.forward);
+    step.x += Math.cos(this.yaw) * move.right;
+    step.z += Math.sin(this.yaw) * move.right;
+    step.y += move.up;
+    if (step.lengthSq() > 1) step.normalize();
+    speed.lerp(step.multiplyScalar(move.fast ? 16 : 5), 1 - Math.exp(-9 * dt));
+
+    const far = speed.length() * dt;
+    if (far > 1e-5) {
+      step.copy(speed).normalize();
+      // Stops short of walls and road decks.
+      at.addScaledVector(step, Math.max(0, Math.min(far, clear(at, step, far + 0.35) - 0.35)));
+    }
+    step.set(at.x - centre.x, at.y - centre.y, at.z - centre.z).clampLength(0, PHOTO_REACH);
+    at.set(centre.x + step.x, centre.y + step.y, centre.z + step.z);
+    // The ground does not count while the player is in an underpass, which lies below it.
+    if (centre.y > ground(centre.x, centre.z) - 0.5) at.y = Math.max(at.y, ground(at.x, at.z) + 0.25);
+    camera.lookAt(step.copy(at).add(ahead));
   }
 }
