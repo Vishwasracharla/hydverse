@@ -25,11 +25,11 @@ pnpm dev                 # open http://localhost:5173, for one player or several
 | V | Hold to talk, in a room | Same |
 | Esc | Settings, key changes and graphics | Same |
 
-Click the game to look around with the mouse. Without a built map the game opens a labelled synthetic test scene, also available at `/?scene=synthetic`. Add `?route=hitec` to begin on the HITEC City loop, `?route=financial` to begin on the Gachibowli and Financial District loop, `?start=330` to begin part-way round the loop, in metres, or `?vehicle=bike` to begin on the motorbike.
+Click the game to look around with the mouse. Without a built map the game opens a labelled synthetic test scene, also available at `/?scene=synthetic`. Add `?route=corridor` to begin at Cyber Towers on the Raidurg corridor, `?route=hitec` to begin on the HITEC City loop, `?route=financial` to begin on the Gachibowli and Financial District loop, `?start=330` to begin part-way round the loop, in metres, or `?vehicle=bike` to begin on the motorbike.
 
 ## Look
 
-The area around the bridge is finished in detail. Settings has three quality levels and three times of day. `?quality=low` and `?time=night` do the same from the address. [VISUAL_OVERHAUL.md](VISUAL_OVERHAUL.md) lists what is real, estimated and missing. `pnpm assets:build` rebuilds the models and textures.
+Three zones are finished in detail: the bridge, HITEC City with Cyber Towers, and Mindspace with Raidurg station. They load as you drive near them. `?inspect` colours buildings by where their height comes from. Settings has three quality levels and three times of day. `?quality=low` and `?time=night` do the same from the address. [VISUAL_OVERHAUL.md](VISUAL_OVERHAUL.md) lists what is real, estimated and missing. `pnpm assets:build` rebuilds the models and textures.
 
 ## Play with friends
 
@@ -85,7 +85,11 @@ The first build downloads about 20 MB and takes about a minute and a half. GitHu
 
 `maps/hyd-bridge/source.json` pins the extract, boundary and checksum. `corrections.json` holds every hand-authored height, keyed by OpenStreetMap way ID. `pnpm map:build --overlay` also draws top-down pictures in artifacts/map. The build fails if a route, clearance, grade or seam check fails.
 
-Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright). Review its share-alike terms before publishing the compiled map.
+`buildings.json.gz` holds the merged building heights and the outlines that OpenStreetMap lacks. `landmarks.json` says what each landmark model is based on. [HYDERABAD_DATA_AUDIT.md](HYDERABAD_DATA_AUDIT.md) covers the wider area, [GEOGRAPHIC_ACCURACY.md](GEOGRAPHIC_ACCURACY.md) compares the game with its source, and [BENCHMARKS.md](BENCHMARKS.md) lists speed results.
+
+To repeat the regional work, run these in `tools/city`, each as `uv run --all-groups python -m hydcity.regional.…`, with `C=../../maps/west-hyderabad/.cache`: `fetch $C`, `merge $C`, `audit $C`, `photos $C/photos.json`, `export $C ../../maps/hyd-bridge`, `accuracy`, `report`. The downloads are large and stay out of Git.
+
+Map data © OpenStreetMap contributors, Overture Maps Foundation. Added buildings and heights are from Google Open Buildings and Microsoft. The merged data is available under the [Open Database License](https://www.openstreetmap.org/copyright). Review its share-alike terms before publishing the compiled map.
 
 ## First prompt
 

@@ -11,11 +11,12 @@ M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but
 | M4 Voice | Automated checks pass on 2026-12-26 with a test tone on one laptop. Headphone test between two people and networks pending | Session 5 below |
 | M5 Pilot | Deployment rehearsed and load measured on one laptop on 2026-12-26. Nothing is online. Hosting approval and five pairs pending | Session 6 below |
 | Visual overhaul | Prototype around the bridge built on 2026-12-26. Owner review, full benchmark and browser tests pending | VISUAL_OVERHAUL.md |
+| Digital twin | Data audit, merged buildings and the Cyber Towers to Raidurg corridor built on 2026-12-26. Owner review pending | Session 9 below, HYDERABAD_DATA_AUDIT.md, GEOGRAPHIC_ACCURACY.md, BENCHMARKS.md |
 | M6 City | Stage 1, HITEC City, and stage 2, Gachibowli and the Financial District, pass automated checks on 2026-12-26. Recognition test pending. Later areas in COVERAGE.md | Sessions 7 and 8 below |
 
 ## Next action
 
-0. Owner: review the realistic area around the bridge. Then run the browser tests and the benchmark for each preset. The map is not extended before that.
+0. Owner: review the corridor from Cyber Towers to Raidurg Metro Station. No further neighbourhood is detailed before that. The next building steps are ground slopes, the station footbridge and stairs, then Gachibowli Circle.
 1. Owner: run `pnpm play:lan`, join from a second device with headphones, talk, drive apart and meet again (M3 and M4 gates).
 2. Owner: comment on the handling and confirm the place is recognizable (M1 and M2 gates).
 3. Owner: approve a server and domain (DEPLOY.md has steps and cost). Then deploy, repeat the load test there, and run PILOT.md with five pairs.
@@ -354,3 +355,22 @@ Memory was 281 to 293 MB. Nobody was disconnected.
 - The Docker rehearsal was not repeated with this map.
 
 **Next exact task:** decide how Tank Bund joins the map, after the two-device test. It is about 9 km east of the bridge, so either build the roads between or make it a separate map.
+
+## Session 9: 2026-12-26, digital twin of West Hyderabad
+
+**Changed:** tools/city/hydcity/regional (download, merge, audit, photo list, export, accuracy, reports), merged buildings in maps/hyd-bridge/buildings.json.gz, landmarks.json, road widths limited by the measured gap between carriageways, metro piers on dividers, three finished zones that load near the player in a worker, models of Cyber Towers and Raidurg station, name boards from mapped names, `?inspect` view, eight test drives.
+
+| Check | Result |
+|---|---|
+| pnpm map:build | All checks pass, hash df3b0e6aa63a, 28,811 buildings |
+| pnpm map:test | 15 pass |
+| Unit tests | protocol 18, web 15, voice 5, server 30, simulation 44 pass |
+| Simulated laps | Bridge loop in both vehicles (one lap each), HITEC City, Financial District and four of the eight test drives pass |
+| pnpm test:e2e and test:voice | 19 and 2 pass |
+| pnpm bench --route=corridor | Median 60 FPS at low, medium and high. Slowest frames 100 to 150 ms, one or two per run. See BENCHMARKS.md |
+
+**Found and fixed:** narrowing a tight slip road made the lap leave the road, so roads are never narrowed below two lanes. Metro piers were missing along the corridor.
+
+**Limits:** flat ground. Only four of the eight drives are inside the map. Facades are generated. The game was not tested on battery or by a person who knows the area.
+
+**Repeat the regional work:** the commands are in README.md under Map.

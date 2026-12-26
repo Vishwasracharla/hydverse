@@ -17,6 +17,10 @@ What the compiled map holds, what is measured and what is estimated. Update it w
 
 The built area is two joined blocks of about 4 by 4 km (31 square km), with about 625 km of road lines counting each side of a divided road.
 
+Three zones of about 1 km² each have full street detail: the cable bridge, HITEC City with Cyber Towers, and Mindspace with Raidurg station. Elsewhere buildings are plain and there are no trees or street objects.
+
+See GEOGRAPHIC_ACCURACY.md for measured checks and HYDERABAD_DATA_AUDIT.md for all thirteen neighbourhoods.
+
 ## Accuracy by kind
 
 | | From the source | Estimated |
@@ -24,13 +28,13 @@ The built area is two joined blocks of about 4 by 4 km (31 square km), with abou
 | Road position and connections | All 9,825 road pieces, one-way rules and turn bans | None |
 | Which road passes over which | All crossings. The order at Gachibowli Junction is confirmed by press reports | None |
 | Heights of flyovers and underpasses | None | All 25 decks, set by hand and checked for clearance and slope |
-| Road widths | 991 pieces, nearly all from lane counts | 8,834 pieces, from road type |
-| Building outlines | 15,556 buildings. 3,987 were trimmed and 119 left out where estimated road widths overlap them | |
-| Building heights | 235 (222 from floors, 13 with a tagged height) | 15,321, from footprint size |
-| Building looks | None | All. Landmarks such as Cyber Towers and the Financial District offices are plain blocks |
-| Metro | Track and five station positions | Height, piers and station halls. 113 spans have no pier |
+| Road widths | 869 pieces, nearly all from lane counts, and 133 limited by the measured gap to the opposite side | 8,823 pieces, from road type |
+| Building outlines | 28,811 buildings: 14,861 from OpenStreetMap and 13,950 added from Google and Microsoft. 5,831 were trimmed and 812 left out where estimated road widths overlap them | |
+| Building heights | 235 recorded, and 18,279 read from a 2023 satellite estimate that is too low for tall towers | 10,297, from footprint size |
+| Building looks | Cyber Towers and Raidurg station follow public domain photographs. Their sizes are partly estimated | All others |
+| Metro | Track and five station positions | Height, piers and station halls. 56 spans have no pier |
 
-The metro counts treat each track separately, so real gaps are fewer. Footpaths, trees, signals and signs are not built. The full list of gaps is in `maps/hyd-bridge/source.json`.
+The metro counts treat each track separately, so real gaps are fewer. Footpaths, trees, signals and signs exist only in the three finished zones. The full list of gaps is in `maps/hyd-bridge/source.json`.
 
 ## Before calling an area done
 

@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +36,7 @@ const REPORTS = process.env.REPORTS_DIR || fileURLToPath(new URL('../reports', i
 const server = await startServer({
   // A separate copy of the game to serve, so work on the source cannot disturb a session
   web: process.env.WEB_DIR || undefined,
-  host: config.host, port: config.port, map: loadServerMap(), build: buildId(), simHash: simHash(), tls, voice,
+  host: config.host, port: config.port, map: loadServerMap(process.env.WEB_DIR ? pathToFileURL(`${process.env.WEB_DIR}/maps/hyd-bridge/`) : undefined), build: buildId(), simHash: simHash(), tls, voice,
   maxRooms: config.maxRooms, maxPlayers: config.maxPlayers, inviteMinutes: config.inviteMinutes, joinsPerMinute: config.joinsPerMinute,
   origin: config.publicOrigin, proxied: staging,
   onReport: (report) => {

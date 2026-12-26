@@ -134,12 +134,12 @@
    67383
   ],
   "widthFrom": {
-   "separation": 294,
-   "lanes": 793,
-   "class": 8735,
+   "separation": 133,
+   "lanes": 866,
+   "class": 8823,
    "width": 3
   },
-  "narrowedToFitTheirPair": 73,
+  "narrowedToFitTheirPair": 33,
   "oppositeCarriagewaySide": {
    "right": 15263,
    "left": 36
@@ -156,7 +156,7 @@
   },
   "addedBeyondOpenStreetMap": 13950,
   "addedButOverlapping": 24,
-  "cutBackFromRoads": 5826,
+  "cutBackFromRoads": 5831,
   "leftOutBecauseOnARoad": 812,
   "stillTouchingARoad": 0
  }

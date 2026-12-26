@@ -35,18 +35,19 @@
     }
   ],
   "knownGaps": [
-    "OpenStreetMap has no elevation here. Ground is flat, and every deck, ramp, underpass and water height is hand-authored.",
-    "Almost all building heights are missing, so they are estimated from footprint size.",
-    "No road has a width tag. Widths come from lane counts or road class.",
+    "The ground is flat. The real surface here varies by tens of metres. Every deck, ramp, underpass and water height is hand-authored.",
+    "Building heights are read from a 2023 satellite estimate where there is one. It reads tall towers too low. The rest are guesses from footprint size.",
+    "Building outlines added from Google and Microsoft were traced by software and can include sheds or miss joined houses.",
+    "Almost no road has a width tag. Widths come from lane counts or road class, limited by the measured gap between the two sides of a divided road.",
     "Pylon position, pylon shape, cable count and cable layout are estimates. Published pylon heights disagree (50 m and 57 m).",
     "The upper Bio-Diversity flyover, the southbound PJR flyover and the northbound ring road can be driven, but not entered legally from inside the map, because their approach roads start outside it.",
-    "Metro track position is from the source. Its height, piers and station halls are estimates. Some spans have no pier, because the source gives no road widths to show where one fits.",
     "Short residential or service roads tagged below ground are drawn at ground level, including one under the ring road beside the PJR flyover.",
     "The Gachibowli flyovers stack in the order press reports give: Gachibowli, then Shilpa Layout, then PJR on top. Their heights are estimates, because no published figure was found.",
     "Short ring road bridges near Nanakramguda with no mapped road beneath them are drawn at ground level.",
     "Some ground roads beside the ends of ramps lose width, because the source gives centrelines but no widths. The build report lists them.",
-    "Cyber Towers and other landmark buildings are plain blocks from their footprints.",
-    "Footpaths, steps, trees, signals and signs are not built."
+    "Metro track position is from the source. Its height and piers are estimates. Some spans have no pier, because no clear spot was found between the roads.",
+    "Only Cyber Towers, Raidurg station and the cable bridge have their own models. maps/hyd-bridge/landmarks.json says what each is based on. All other fronts are generated.",
+    "Footpaths, trees, signals and signs exist only in the three finished zones. Most are placed by rule, not from a survey."
   ],
   "detailZones": [
     {
@@ -70,5 +71,11 @@
       "minZ": -6,
       "maxZ": -3
     }
-  ]
+  ],
+  "buildingSources": {
+    "file": "buildings.json.gz",
+    "license": "ODbL 1.0",
+    "attribution": "© OpenStreetMap contributors, Overture Maps Foundation, Google Open Buildings, Microsoft",
+    "heights": "Google Open Buildings 2.5D Temporal, 2023. We have leveraged Copernicus Sentinel data (2016-2023) processed by the European Space Agency."
+  }
 }
