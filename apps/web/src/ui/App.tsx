@@ -219,7 +219,7 @@ export function App() {
       {world?.id === 'hyd-bridge' && (
         <p className="credit">
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
-          {', Overture Maps Foundation · Many heights and all generated facades are estimates · '}
+          {', Overture Maps Foundation · Partly estimated · '}
           <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy and credits</a>
         </p>
       )}
