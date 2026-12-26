@@ -85,13 +85,13 @@ export class BridgeWorld implements World {
   private readonly facade = facadeTexture();
   private readonly halfDiagonal: number;
 
-  constructor(private readonly data: BridgeData, startMetres = 0) {
+  constructor(private readonly data: BridgeData, startMetres = 0, route = 'loop') {
     const { manifest, graph } = data;
     this.mapHash = manifest.mapHash;
     this.graph = graph;
     this.meetingPoint = manifest.meetingPoint;
     this.halfDiagonal = (manifest.tileSize * Math.SQRT2) / 2;
-    this.route = manifest.routes.loop!;
+    this.route = manifest.routes[route] ?? manifest.routes.loop!;
     this.startIndex = Math.round(startMetres / 3) % this.route.length;
     this.roads = new RoadIndex(graph.edges);
     this.store = new TileStore(
@@ -154,7 +154,7 @@ export class BridgeWorld implements World {
       const alongX = Math.min(c.x - minX, maxX - c.x) < Math.min(c.z - minZ, maxZ - c.z);
       for (const row of [0, 1]) {
         at.position.set(
-          THREE.MathUtils.clamp(c.x, minX + 1.2, maxX - 1.2), 0.55 + row * 0.5, THREE.MathUtils.clamp(c.z, minZ + 1.2, maxZ - 1.2),
+          THREE.MathUtils.clamp(c.x, minX + 1.2, maxX - 1.2), (c.y ?? 0) + 0.55 + row * 0.5, THREE.MathUtils.clamp(c.z, minZ + 1.2, maxZ - 1.2),
         );
         at.rotation.y = alongX ? Math.PI / 2 : 0;
         at.scale.set(width.get(c.way) ?? 6, 0.3, 0.12);

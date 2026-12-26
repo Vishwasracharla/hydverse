@@ -38,6 +38,49 @@ describe.skipIf(!mapBuilt)('compiled bridge map', () => {
     expect(names.size).toBeGreaterThan(1);
   });
 
+  it.each([
+    ['bridgeToHitec', 6, 0], ['bioDiversityLevel1', 6, -6], ['bioDiversityLevel2', 12, -6],
+  ])('drives %s on the right levels', async (name, high, low) => {
+    const { manifest, provider, roads } = loadMap();
+    const sim = await GameSim.create(provider, roads);
+    const driver = new RouteDriver(manifest.routes[name]!, false);
+    const spawn = driver.spawn();
+    const v = sim.addVehicle('v', 'car', spawn);
+    sim.seat(sim.addPlayer('p', spawn), v, 'driver');
+    let [top, bottom, steps, lost] = [0, 0, 0, 0];
+    while (!driver.done && steps++ < 60 * 500) {
+      const t = v.body.translation();
+      sim.step(new Map([['p', IDLE]]), { vehicle: v, input: driver.drive({ x: t.x, z: t.z, heading: v.heading, speed: v.speed }) });
+      if (!roads.nearest(t.x, v.baseY, t.z)?.onRoad) lost++;
+      top = Math.max(top, v.baseY);
+      bottom = Math.min(bottom, v.baseY);
+    }
+    expect(driver.done).toBe(true);
+    expect(lost).toBe(0);
+    expect(driver.worstError).toBeLessThan(2.5);
+    expect(top).toBeGreaterThan(high);
+    expect(bottom).toBeLessThanOrEqual(low);
+    sim.dispose();
+  }, 60_000);
+
+  it('keeps a car in an underpass, and on the road above it', async () => {
+    const { manifest, provider, roads } = loadMap();
+    const deep = manifest.routes.hitec!.find((p) => p[1] < -6.3)!;
+    const sim = await GameSim.create(provider, roads);
+    const at = { x: deep[0], y: deep[1], z: deep[2], heading: 0 };
+    const below = sim.addVehicle('below', 'car', at);
+    sim.addPlayer('p', at);
+    for (let i = 0; i < 120; i++) sim.step(new Map());
+    expect(below.baseY).toBeCloseTo(deep[1], 0);
+    // A crossing road carries on over the covered part.
+    const over = roads.nearest(-1355, 0, -900)!;
+    expect(over.edge.points.every((p) => p[1] === 0)).toBe(true);
+    const above = sim.addVehicle('above', 'car', { x: -1355, y: 0, z: -900, heading: 1.5 });
+    for (let i = 0; i < 60; i++) sim.step(new Map());
+    expect(above.baseY).toBeGreaterThan(-0.2);
+    sim.dispose();
+  });
+
   it('pulls a car out of the lake, back to the road', async () => {
     const { manifest, provider, roads } = loadMap();
     const sim = await GameSim.create(provider, roads);

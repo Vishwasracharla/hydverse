@@ -12,7 +12,7 @@ from pyproj import Transformer
 QUERY = """[out:json][timeout:60][bbox:{south},{west},{north},{east}][date:"{date}"];
 (way[highway];way[building];way[natural=water];way[leisure];way[landuse];way[man_made=bridge];
 relation[type=multipolygon][building];relation[type=multipolygon][natural=water];
-relation[type=multipolygon][leisure];relation[type=restriction];);
+relation[type=multipolygon][leisure];relation[type=restriction];way[railway=subway];node[railway=station];);
 out body;>;out skel qt;"""
 
 

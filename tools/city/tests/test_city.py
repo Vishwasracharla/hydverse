@@ -143,3 +143,29 @@ def test_output_is_deterministic(ctx, tmp_path):
 
 def test_checksum_ignores_order():
     assert canonical(ELEMENTS) == canonical(ELEMENTS[::-1])
+
+
+def test_underpass_opens_the_ground_only_where_uncovered():
+    under = {**FIXES, "chains": [{"id": "dip", "ways": [10, 11, 12], "covered": [225, 275], "profile": [[0, 0], [200, -6.4], [300, -6.4], [500, 0]]}]}
+    ctx = compile_map(ELEMENTS, CONFIG, under)
+    result = run(ctx)
+    assert result["passed"], [r for r in result["results"] if not r["passed"]]
+    hole = ctx["pits"]
+    assert not hole.intersects(box(-20, -2, 20, 2)), "the crossing street keeps its ground"
+    assert hole.contains(Polygon(box(-80, -1, -70, 1).exterior))
+    assert layer(ctx, "deck")[..., 1].min() == pytest.approx(-6.38, abs=0.01)
+    open_cut = {**under, "chains": [{k: v for k, v in under["chains"][0].items() if k != "covered"}]}
+    failed = {r["name"] for r in run(compile_map(ELEMENTS, CONFIG, open_cut))["results"] if not r["passed"]}
+    assert "no-road-over-an-open-underpass" in failed
+
+
+def test_metro_clears_the_flyover_and_stands_off_the_road():
+    track = [node(200, 30, -240), node(201, 30, 240), way(95, [200, 201], railway="subway"),
+             {"type": "node", "id": 202, "lon": PROJ.lonlat(30, 120)[0], "lat": PROJ.lonlat(30, 120)[1], "tags": {"railway": "station", "name": "Test"}}]
+    high = compile_map([*ELEMENTS, *track], CONFIG, {**FIXES, "metro": {"railY": 13.4}})
+    assert run(high)["passed"]
+    assert [s["name"] for s in high["metro"]["stations"]] == ["Test"]
+    from shapely.geometry import Point
+    assert high["metro"]["piers"] and all(high["ground_roads"].distance(Point(p["x"], p["z"])) > 1 for p in high["metro"]["piers"])
+    low = compile_map([*ELEMENTS, *track], CONFIG, {**FIXES, "metro": {"railY": 10}})
+    assert "metro-clears-flyovers" in {r["name"] for r in run(low)["results"] if not r["passed"]}

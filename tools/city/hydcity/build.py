@@ -21,6 +21,7 @@ from .source import Projection
 FLOOR = 3.3
 DECK_DEPTH = 1.2
 BARRIER = 0.9
+CEILING = 1.0
 FORMAT = 1
 PALETTE = [(222, 208, 184), (206, 190, 170), (190, 200, 198), (214, 180, 152), (184, 194, 176), (212, 213, 208), (196, 184, 200)]
 
@@ -119,18 +120,29 @@ class Tiles:
             self.add(key, layer, tris[index])
 
 
-def add_chain(tiles: Tiles, chain, others: list, ground_roads, lake) -> list[dict]:
+def add_chain(tiles: Tiles, chain, others: list, no_piers) -> list[dict]:
     left, right, y = chain.left, chain.right, chain.heights
     up = lambda a, b, ya, yb: quads(lift(a[:-1], ya[:-1]), lift(b[:-1], yb[:-1]), lift(b[1:], yb[1:]), lift(a[1:], ya[1:]))
     top = y + 0.02
     tiles.scatter("deck", face_up(up(left, right, top, top)))
     # Low parts stand on a solid embankment, high parts are a slab.
-    under = np.where(y < 2.2, -0.05, y - DECK_DEPTH)
+    under = np.where(y < -0.02, y - 0.3, np.where(y < 2.2, -0.05, y - DECK_DEPTH))
+    kerb = np.maximum(top, 0)  # Underpass walls rise to the ground.
+    covered = np.array([chain.is_covered(k) for k in range(len(y) - 1)])
     side = lambda p, lo, hi: up(p, p, lo, hi)
-    parts = [side(left, under, top), side(right, under, top)]
+    parts = [side(left, under, kerb), side(right, under, kerb)]
     slab = up(left, right, under, under)
     parts.append(np.concatenate([slab, slab[:, [0, 2, 1]]]))
     tiles.scatter("concrete", np.concatenate([parts[0], parts[0][:, [0, 2, 1]], parts[1], parts[1][:, [0, 2, 1]], parts[2]]))
+    if chain.covered:
+        both = np.concatenate([covered, covered])
+        ceiling = up(left, right, np.full(len(y), -CEILING), np.full(len(y), -CEILING))[both]
+        tiles.scatter("concrete", np.concatenate([ceiling, ceiling[:, [0, 2, 1]]]))
+        for s in chain.covered:  # A wall over each mouth, so nobody drives off the road above.
+            a, b = ([np.interp(s, chain.s, e[:, k]) for k in (0, 1)] for e in (left, right))
+            corner = lambda p, h: np.array([[p[0], h, p[1]]])
+            face = quads(corner(a, -CEILING), corner(b, -CEILING), corner(b, BARRIER), corner(a, BARRIER))
+            tiles.scatter("barrier", np.concatenate([face, face[:, [0, 2, 1]]]))
 
     joined = [(o, o.footprint.buffer(-0.6)) for o in others if o.id != chain.id and o.footprint.intersects(chain.footprint)]
     for _, core in joined:
@@ -139,11 +151,11 @@ def add_chain(tiles: Tiles, chain, others: list, ground_roads, lake) -> list[dic
         inward = (right - left) / np.linalg.norm(right - left, axis=1)[:, None] * sign
         face = edge + inward * 0.25
         open_side = np.array([
-            y[i] < 0.4 or any(core.contains(Point(p)) and abs(o.height_at(*p) - y[i]) < 1.5 for o, core in joined)
+            abs(y[i]) < 0.4 or any(core.contains(Point(p)) and abs(o.height_at(*p) - y[i]) < 1.5 for o, core in joined)
             for i, p in enumerate(edge)
         ])
-        keep = ~(open_side[:-1] | open_side[1:])
-        wall = [side(edge, top, top + BARRIER), side(face, top, top + BARRIER), up(edge, face, top + BARRIER, top + BARRIER)]
+        keep = ~(open_side[:-1] | open_side[1:] | covered)
+        wall = [side(edge, kerb, kerb + BARRIER), side(face, kerb, kerb + BARRIER), up(edge, face, kerb + BARRIER, kerb + BARRIER)]
         both = np.concatenate([keep, keep])
         solid = np.concatenate([w[both] for w in wall])
         if len(solid):
@@ -163,7 +175,8 @@ def add_chain(tiles: Tiles, chain, others: list, ground_roads, lake) -> list[dic
     if dashes:
         tiles.scatter("marking", face_up(np.concatenate(dashes)))
 
-    piers, clear = [], prep(unary_union([ground_roads.buffer(1.3), lake.buffer(2)]))
+    lower = [o.footprint.buffer(1.3) for o in others if o.id != chain.id and o.line.crosses(chain.line)]
+    piers, clear = [], prep(unary_union([no_piers, *lower]))
     for s in np.arange(15, chain.s[-1], 30.0):
         h = float(np.interp(s, chain.s, y))
         x, z = chain.line.interpolate(s).coords[0]
@@ -205,8 +218,62 @@ def add_cable_bridge(tiles: Tiles, spec: dict, chains: dict, water_y: float) -> 
     return pylons
 
 
-def add_ground_markings(tiles: Tiles, edges, elevated: set[int]) -> None:
-    dashes = []
+def add_metro(tiles: Tiles, spec: dict, nodes: dict, ways: dict, halls: list, region, no_piers) -> dict:
+    """Elevated railway from mapped tracks. Heights, piers and station shapes are estimates."""
+    tracks = [LineString([nodes[n] for n in w["nodes"] if n in nodes]).intersection(region)
+              for _, w in sorted(ways.items()) if w.get("tags", {}).get("railway") == "subway"]
+    tracks = [t for t in tracks if not t.is_empty]
+    if not tracks:
+        return {"piers": [], "lines": [], "stations": [], "gaps": 0}
+    top, low = spec["railY"], spec["railY"] - 1.8
+    double = lambda t: np.concatenate([t, t[:, [0, 2, 1]]])
+    # Filling between the tracks makes one deck.
+    deck = set_precision(unary_union([t.buffer(2.4, cap_style="flat") for t in tracks]).buffer(1.6).buffer(-1.6).intersection(region), 0.001)
+    for key in tiles.keys:
+        part = deck.intersection(tiles.square(key))
+        tiles.add(key, "concrete", np.concatenate([double(fill(part, top)), double(fill(part, low))]))
+    for p in polygons(deck):
+        side, _ = walls(p, low, top + BARRIER)
+        tiles.scatter("concrete", double(side))
+
+    # Piers stand under the middle of the deck wherever there is room between the carriageways.
+    blocked, piers, last, empty = prep(no_piers), [], [], []
+    for t in sorted(tracks, key=lambda t: -t.length):
+        for part in getattr(t, "geoms", [t]):
+            for s in np.arange(14, part.length, 28.0):
+                if any(part.interpolate(s).distance(q) < 22 for q in last + empty):
+                    continue
+                for shift in (0, 4, -4, 8, -8, 12, -12):
+                    p = part.interpolate(min(max(s + shift, 0), part.length))
+                    around = deck.intersection(p.buffer(7)).centroid
+                    if not blocked.intersects(around):
+                        last.append(around)
+                        piers.append({"x": around.x, "z": around.y})
+                        tris, _ = walls(around.buffer(1.0, quad_segs=2), 0, low)
+                        tiles.scatter("barrier", tris)
+                        break
+                else:
+                    empty.append(part.interpolate(s))
+    stations = []
+    for name, x, z in halls:
+        near = min(tracks, key=lambda t: t.distance(Point(x, z)))
+        if not region.contains(Point(x, z)) or near.distance(Point(x, z)) > 40:
+            continue
+        s = near.project(Point(x, z))
+        ends = [near.interpolate(max(0, min(near.length, s + d))) for d in (-65, 65)]
+        hall = LineString(ends).buffer(10, cap_style="flat").intersection(region)
+        base, roof, key = top - 5.5, top + 6.5, tiles.key(x, z)
+        side, uv = walls(hall, base, roof)
+        caps = np.concatenate([fill(hall, roof), fill(hall, base)[:, [0, 2, 1]]])
+        tiles.add(key, "building", side, uv, (206, 214, 216))
+        tiles.add(key, "building", caps, np.zeros((len(caps), 3, 2)), (168, 180, 184))
+        stations.append({"name": name, "x": round(x, 1), "z": round(z, 1)})
+    lines = [[[round(a, 1), round(b, 1)] for a, b in g.coords] for t in tracks for g in getattr(t, "geoms", [t]) if g.length > 60]
+    return {"piers": piers, "lines": lines, "stations": stations, "gaps": len(empty)}
+
+
+def add_ground_markings(tiles: Tiles, edges, elevated: set[int], pits) -> None:
+    dashes, open_pit = [], prep(pits)
     for e in edges:
         if e.way in elevated or e.tags["highway"] not in MAJOR or e.width < 6:
             continue
@@ -216,6 +283,8 @@ def add_ground_markings(tiles: Tiles, edges, elevated: set[int]) -> None:
             off = -e.width / 2 + e.width * lane / lanes
             for s in np.arange(8, line.length - 11, 9.0):
                 p, q = (np.array(line.interpolate(v).coords[0]) for v in (s, s + 3))
+                if open_pit.intersects(LineString([p, q]).buffer(abs(off) + 0.1)):
+                    continue
                 d = (q - p) / max(1e-6, np.linalg.norm(q - p))
                 r = np.array([-d[1], d[0]])
                 corners = [p + r * (off - 0.07), p + r * (off + 0.07), q + r * (off + 0.07), q + r * (off - 0.07)]
@@ -249,6 +318,7 @@ def route_line(path, edges) -> list[list[float]]:
 
 
 def compile_map(elements: list[dict], config: dict, fixes: dict):
+    grid = 0.001
     proj = Projection(config["projection"], config["origin"]["lon"], config["origin"]["lat"])
     tiles = Tiles(config)
     region = tiles.bounds()
@@ -266,15 +336,14 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
         else:
             e.heights = [0.0] * len(e.points)
 
-    grid = 0.001
     ground_roads = unary_union([
         LineString(e.points).buffer(e.width / 2, cap_style="round", join_style="round", quad_segs=4)
         for e in edges if e.way not in elevated
     ])
-    low_decks = unary_union([
-        Polygon([*c.left[[i, i + 1]], *c.right[[i + 1, i]]]).buffer(0)
-        for c in chains.values() for i in range(len(c.s) - 1) if max(c.heights[i], c.heights[i + 1]) < 2.2
-    ])
+    low_decks = unary_union([c.strips(lambda i: max(c.heights[i], c.heights[i + 1]) < 2.2 and not c.is_covered(i)) for c in chains.values()])
+    # Open cuts, where the ground is missing above an underpass.
+    pits = unary_union([c.strips(lambda i: min(c.heights[i], c.heights[i + 1]) < -0.02 and not c.is_covered(i)) for c in chains.values()])
+    pits = set_precision(pits.intersection(region), grid) if not pits.is_empty else pits
     decks = unary_union([c.footprint for c in chains.values()])
     ground_roads = set_precision(ground_roads.intersection(region), grid)
 
@@ -284,7 +353,7 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
     paved = set_precision(ground_roads.difference(low_decks), grid)
     green = set_precision(parks.intersection(region).difference(unary_union([ground_roads, lake, low_decks])), grid)
     soil = set_precision(region.difference(unary_union([ground_roads, lake, green, low_decks])), grid)
-    solid = region.difference(lake)
+    solid = region.difference(unary_union([lake, pits]))
     for key in tiles.keys:
         square = tiles.square(key)
         for layer, area, y in (("ground", soil, 0), ("park", green, 0), ("road", paved, 0), ("water", lake, fixes["waterY"]), ("floor", solid, 0)):
@@ -293,9 +362,16 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
         shore, _ = walls(p, fixes["waterY"], 0)
         tiles.scatter("bank", shore[:, [0, 2, 1]])
 
-    piers = [p for c in chains.values() for p in add_chain(tiles, c, list(chains.values()), ground_roads, lake)]
+    no_piers = unary_union([ground_roads.buffer(1.3), lake.buffer(2)])
+    piers = [p for c in chains.values() for p in add_chain(tiles, c, list(chains.values()), no_piers)]
     pylons = add_cable_bridge(tiles, fixes["cableBridge"], chains, fixes["waterY"]) if "cableBridge" in fixes else []
-    add_ground_markings(tiles, edges, set(elevated))
+    halls = [(e["tags"].get("name"), *nodes[e["id"]]) for e in elements if e["type"] == "node" and e.get("tags", {}).get("railway") == "station"]
+    halls = sorted(set(halls))
+    clear = unary_union([ground_roads.buffer(1.05), lake.buffer(2), decks.buffer(1.4)])
+    metro = add_metro(tiles, fixes["metro"], nodes, ways, halls, region, clear) if "metro" in fixes else None
+    if metro:
+        piers += metro["piers"]
+    add_ground_markings(tiles, edges, set(elevated), pits)
 
     keep_clear = unary_union([LineString(e.points).buffer(e.width / 2 + 0.4) for e in edges if e.way not in elevated])
     no_build = unary_union([keep_clear, decks.buffer(0.8), lake])
@@ -343,7 +419,7 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
     context = dict(
         proj=proj, tiles=tiles, region=region, nodes=nodes, ways=ways, areas=areas, edges=edges, cuts=cuts, chains=chains,
         elevated=elevated, ground_roads=ground_roads, lake=lake, routes=routes, paths=paths, router=router, piers=piers, pylons=pylons,
-        restrictions=restrictions, records=records, fixes=fixes, config=config, no_build=no_build,
+        restrictions=restrictions, records=records, fixes=fixes, config=config, no_build=no_build, pits=pits, metro=metro,
         report={
             "buildings": {"total": len(records), "heightFrom": dict(heights), "trimmedAwayFromRoads": trimmed, "dropped": dropped},
             "roads": {
@@ -351,6 +427,7 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
                 "missingLanes": len({e.way for e in edges if "lanes" not in e.tags}),
                 "restrictedAccess": len({e.way for e in edges if not e.drivable}),
             },
+            "metro": {"piers": len(metro["piers"]), "spansWithoutPier": metro["gaps"], "stations": len(metro["stations"])} if metro else None,
             "invalidGeometryRepaired": bad,
         },
     )
@@ -391,7 +468,11 @@ def write(context: dict, out: Path, checks: dict) -> dict:
         } for e in context["edges"]],
         "restrictions": [{"from": a, "via": str(b), "to": c} for a, b, c in context["restrictions"]],
         "water": [[[r(x), r(z)] for x, z in p.exterior.simplify(0.5).coords] for p in polygons(context["lake"])],
-        "cuts": [{"way": c["way"], "x": r(c["x"]), "z": r(c["z"])} for c in context["cuts"]],
+        "cuts": [{
+            "way": c["way"], "x": r(c["x"]), "z": r(c["z"]),
+            **({"y": r(context["elevated"][c["way"]].height_at(c["x"], c["z"]))} if c["way"] in context["elevated"] else {}),
+        } for c in context["cuts"]],
+        **({"rail": context["metro"]["lines"], "stations": context["metro"]["stations"]} if context["metro"] else {}),
     }, separators=(",", ":"), ensure_ascii=False).encode()
     (out / "graph.json").write_bytes(graph)
     digest.update(graph)

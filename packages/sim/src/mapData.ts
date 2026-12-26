@@ -29,7 +29,11 @@ export interface RoadGraph {
   edges: RoadEdge[];
   /** Lake outlines as x, z pairs */
   water: [number, number][][];
-  cuts: { way: number; x: number; z: number }[];
+  /** Where roads leave the built area. y is set on elevated roads. */
+  cuts: { way: number; x: number; z: number; y?: number }[];
+  /** Metro tracks as x, z pairs */
+  rail?: [number, number][][];
+  stations?: { name: string; x: number; z: number }[];
 }
 
 export interface TileLayer {

@@ -68,11 +68,27 @@ def run(ctx: dict) -> dict:
     check("stacked-clearance", crossings and all(c["clearance"] >= MIN_CLEARANCE for c in crossings), crossings)
     check("no-unexplained-ground-crossings", not illegal, illegal)
 
+    if ctx["metro"]:
+        rail = ctx["fixes"]["metro"]["railY"] - 1.8
+        near = []
+        for c in chains.values():
+            for line in ctx["metro"]["lines"]:
+                hit = c.line.intersection(LineString(line))
+                if not hit.is_empty:
+                    p = hit.representative_point()
+                    near.append({"chain": c.id, "x": round(p.x), "z": round(p.y), "clearance": round(rail - c.height_at(p.x, p.y), 2)})
+        check("metro-clears-flyovers", all(n["clearance"] >= MIN_CLEARANCE for n in near), near)
+
+    pits = ctx["pits"]
+    if not pits.is_empty:
+        fallen = sorted({edges[int(j)].way for j in tree.query(pits) if edges[int(j)].way not in ctx["elevated"] and lines[int(j)].intersection(pits).length > 0.5})
+        check("no-road-over-an-open-underpass", not fallen, fallen)
+
     encroach = []
     for c in chains.values():
         own = {e.a for e in edges if e.way in c.ways} | {e.b for e in edges if e.way in c.ways}
         for k in range(len(c.s) - 1):
-            if not 0.3 < max(c.heights[k], c.heights[k + 1]) < MIN_CLEARANCE + 1.2:
+            if c.is_covered(k) or not 0.3 < max(abs(c.heights[k]), abs(c.heights[k + 1])) < MIN_CLEARANCE + 1.2:
                 continue
             seg = LineString(c.points[k : k + 2])
             for j in tree.query(seg.buffer(12)):
@@ -125,7 +141,7 @@ def run(ctx: dict) -> dict:
             for tris, _, _ in layers.get(name, []):
                 e1, e2 = tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]
                 area[name] = area.get(name, 0) + float(np.abs(e1[:, 0] * e2[:, 2] - e1[:, 2] * e2[:, 0]).sum() / 2)
-    total = ctx["region"].area
+    total = ctx["region"].area - ctx["pits"].area
     check("ground-has-no-holes", abs(area.get("floor", 0) + area.get("water", 0) - total) < 1, {"missingSquareMetres": round(total - sum(area.values()), 3)})
 
     m = ctx["fixes"].get("meetingPoint")

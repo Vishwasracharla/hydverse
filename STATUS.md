@@ -1,6 +1,6 @@
 # HYDverse build record
 
-M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but not deployed. You can drive a car or motorbike and walk in the real Durgam Cheruvu bridge corridor, alone or with friends in a private room, and talk to people nearby.
+M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but not deployed. The map now reaches HITEC City (M6, stage 1). You can drive a car or motorbike and walk in the real Durgam Cheruvu bridge corridor, alone or with friends in a private room, and talk to people nearby.
 
 | Milestone | Status | Evidence needed |
 |---|---|---|
@@ -10,7 +10,7 @@ M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but
 | M3 Multiplayer | Automated checks pass on 2026-12-26 with separate browsers on one laptop. Two-device test pending | Session 4 below |
 | M4 Voice | Automated checks pass on 2026-12-26 with a test tone on one laptop. Headphone test between two people and networks pending | Session 5 below |
 | M5 Pilot | Deployment rehearsed and load measured on one laptop on 2026-12-26. Nothing is online. Hosting approval and five pairs pending | Session 6 below |
-| M6 City | Pending | District coverage and regression evidence |
+| M6 City | Stage 1, HITEC City, passes automated checks on 2026-12-26. Recognition test pending. Later areas in COVERAGE.md | Session 7 below |
 
 ## Next action
 
@@ -286,3 +286,35 @@ Memory was 281 to 293 MB. Nobody was disconnected.
 - The relay has no TLS on port 443, so very strict networks may still block voice.
 - The published relay port was not exercised, because the rehearsal reaches the relay directly.
 - OpenStreetMap licence terms need the owner's review before the map is shared.
+
+## Session 7: 2026-12-26, M6 stage 1, HITEC City
+
+**Changed:** tools/city (underpasses, metro viaduct, new checks), maps/hyd-bridge (larger pinned extract, seven new road profiles, four new routes), packages/sim (underpasses no longer count as the lake), apps/web (metro and stations on the map, `?route=`), COVERAGE.md, a GitHub check that builds the map.
+
+**Map:** 240 tiles, 360,907 triangles, 18 MB, 11,242 buildings, hash a90e58d01733. All build checks pass. A second build from a fresh download was identical.
+
+**Commands and results**
+
+| Command | Result |
+|---|---|
+| pnpm typecheck | Pass |
+| pnpm test | 109 tests: sim 41, server 30, protocol 18, web 15, voice 5 |
+| pnpm map:test | 13 passed |
+| pnpm test:laps | Pass: five bridge laps in each vehicle, two 10.5 km HITEC City laps in the car |
+| pnpm test:e2e | 18 passed. The new one was run separately |
+| pnpm test:voice | 2 passed |
+| pnpm bench --route=hitec --start=2600 | Pass: median 59.9 FPS, p95 16.7 ms, slowest 19.8 ms, no hitches, 109 draw calls, 32,573 triangles |
+
+**Drives in simulation:** the HITEC City loop uses both flyovers and all three underpass roads. Bridge to HITEC City and both Bio-Diversity levels were also driven. The car stayed on the right level and on the road throughout.
+
+**Server load on the larger map:** 20 players in 3 rooms: step p95 1.09 ms, 18% of one core, at most 364 MB across the test sizes, nobody disconnected. It was 0.63 ms and 11% before.
+
+**Limitations and unresolved tests**
+
+- Nobody who knows the area has checked it. All flyover, underpass and metro heights are estimates.
+- Many metro spans hang without a pier.
+- The Bio-Diversity flyovers have no legal way in from inside the map.
+- Two hours of continuous driving, Firefox and low-end laptops are untested.
+- The Docker rehearsal was not repeated with this map.
+
+**Next exact task:** extend west and south to Gachibowli and the Financial District, which also completes the Bio-Diversity approaches.

@@ -25,7 +25,9 @@ export const PLAYER_CENTRE = RADIUS + HALF_HEIGHT;
 const NEAR = 170;
 const FAR = 420;
 const REACH = 1.6;
-const DROWNED = -3;
+/** Below this without a road nearby is the lake, not an underpass. */
+const SUNK = -3;
+const BOTTOM = -15;
 const GRAVITY = 14;
 
 /** People pass through each other and are never hit by vehicles. */
@@ -218,7 +220,7 @@ export class GameSim {
       const road = this.roads.nearest(t.x, v.baseY, t.z);
       v.drive(input, road?.onRoad ?? false);
       if (this.tick % 30 === 0 && road?.onRoad && v.wheelsDown === 4) this.saveCheckpoint(v, road.heading, road.edge.oneway);
-      if (t.y < DROWNED || v.overturned > 2.5) this.recoverVehicle(v);
+      if (this.lost(t) || v.overturned > 2.5) this.recoverVehicle(v);
     }
     this.world.step();
     this.carryPassengers();
@@ -285,7 +287,7 @@ export class GameSim {
     const next = { x: at.x + m.x, y: at.y + m.y, z: at.z + m.z };
     p.body.setNextKinematicTranslation(next);
     if (p.grounded && this.tick % 60 === 0) p.safe = { x: next.x, y: next.y - PLAYER_CENTRE, z: next.z, heading: p.heading };
-    if (next.y < DROWNED) this.recover(p);
+    if (this.lost(next)) this.recover(p);
   }
 
   // ---- seats ----
@@ -381,6 +383,10 @@ export class GameSim {
     const heading = against && !oneway ? roadHeading + Math.PI : roadHeading;
     v.checkpoints.push({ x, y: v.baseY, z, heading });
     if (v.checkpoints.length > 12) v.checkpoints.shift();
+  }
+
+  private lost({ x, y, z }: RAPIER.Vector): boolean {
+    return y < SUNK && (y < BOTTOM || !this.roads.nearest(x, y, z));
   }
 
   private recover(p: Player): void {

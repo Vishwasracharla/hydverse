@@ -34,11 +34,20 @@ function drawBase(world: World): HTMLCanvasElement {
       g.stroke();
     }
   };
+  const under = (e: World['graph']['edges'][number]) => e.points.some((p) => p[1] < -1);
   const high = (e: World['graph']['edges'][number]) => e.points.some((p) => p[1] > 1);
-  stroke((e) => !high(e) && !MAJOR.test(e.class), '#6d7876', 0);
-  stroke((e) => !high(e) && MAJOR.test(e.class), '#a9b2ad', 2);
+  stroke(under, '#7f9aa3', 0);
+  stroke((e) => !high(e) && !under(e) && !MAJOR.test(e.class), '#6d7876', 0);
+  stroke((e) => !high(e) && !under(e) && MAJOR.test(e.class), '#a9b2ad', 2);
   stroke(high, '#141b1f', 7);
   stroke(high, '#f0c98b', 1);
+  g.strokeStyle = '#7cc4f5';
+  g.lineWidth = 5;
+  for (const line of world.graph.rail ?? []) {
+    g.beginPath();
+    for (const [x, z] of line) g.lineTo(x, z);
+    g.stroke();
+  }
   g.fillStyle = '#e0672f';
   for (const c of world.graph.cuts) g.fillRect(c.x - 7, c.z - 7, 14, 14);
   return canvas;
@@ -85,6 +94,23 @@ export function MapCanvas({ world, view, full, ride = null, onPick }: {
       g.fillRect(0, 0, w, h);
       const [ox, oy] = at(minX, minZ);
       g.drawImage(base, ox, oy, (maxX - minX) * scale, (maxZ - minZ) * scale);
+      if (full) {
+        g.font = '600 12px system-ui, sans-serif';
+        g.textAlign = 'left';
+        g.textBaseline = 'middle';
+        g.strokeStyle = '#141b1f';
+        g.lineWidth = 3;
+        for (const s of world.graph.stations ?? []) {
+          const [sx, sy] = at(s.x, s.z);
+          g.fillStyle = '#7cc4f5';
+          g.beginPath();
+          g.arc(sx, sy, 4, 0, Math.PI * 2);
+          g.fill();
+          g.strokeText(s.name, sx + 8, sy);
+          g.fillStyle = '#e9f4fb';
+          g.fillText(s.name, sx + 8, sy);
+        }
+      }
       const pin = (x: number, z: number, label: string, color: string) => {
         const [px, py] = at(x, z);
         // Things off the minimap sit on its edge, in their direction.

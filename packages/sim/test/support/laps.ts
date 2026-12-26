@@ -3,11 +3,11 @@ import { expect } from 'vitest';
 import { FIXED_DT, GameSim, IDLE, RouteDriver, type PlayerInput, type VehicleKind } from '../../src';
 import { loadMap } from './map';
 
-/** Drives the bridge loop, then parks, gets out, walks, gets back in and recovers. Repeats for each lap. */
-export async function driveLaps(kind: VehicleKind, laps: number): Promise<void> {
+/** Drives a closed route, then parks, gets out, walks, gets back in and recovers. Repeats for each lap. */
+export async function driveLaps(kind: VehicleKind, laps: number, route = 'loop'): Promise<void> {
   const { manifest, provider, roads } = loadMap();
   const sim = await GameSim.create(provider, roads);
-  const loop = manifest.routes.loop!;
+  const loop = manifest.routes[route]!;
   const lapLength = loop.length * 3;
   const driver = new RouteDriver(loop, true);
   const spawn = driver.spawn();
@@ -60,8 +60,8 @@ export async function driveLaps(kind: VehicleKind, laps: number): Promise<void> 
   if (laps > 1) {
     const out = new URL('../../../../artifacts/replay/', import.meta.url);
     mkdirSync(out, { recursive: true });
-    writeFileSync(new URL(`bridge-loop-${kind}.json`, out), JSON.stringify({ mapHash: manifest.mapHash, kind, hz: 10, columns: ['x', 'y', 'z', 'heading', 'speed'], report, frames: replay }));
-    console.log(kind, JSON.stringify(report));
+    writeFileSync(new URL(`${route === 'loop' ? 'bridge-loop' : route}-${kind}.json`, out), JSON.stringify({ mapHash: manifest.mapHash, kind, hz: 10, columns: ['x', 'y', 'z', 'heading', 'speed'], report, frames: replay }));
+    console.log(route, kind, JSON.stringify(report));
   }
   sim.dispose();
 }

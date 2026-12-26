@@ -36,6 +36,8 @@ export interface UrlOptions {
   scene: 'bridge' | 'synthetic';
   /** Where the bridge drive starts, in metres along the loop. */
   startMetres: number;
+  /** A named test route in the map */
+  route: string;
   vehicle: 'car' | 'bike';
   /** Room code from an invite link */
   join: string | null;
@@ -59,6 +61,7 @@ export function parseUrl(search: string): UrlOptions {
     vehicle: q.get('vehicle') === 'bike' ? 'bike' : 'car',
     join: q.get('join'),
     debug: q.has('debug'),
+    route: q.get('route') ?? 'loop',
     startMetres: start >= 0 && start < 100000 ? start : 0,
     settings: {
       resolution: q.get('resolution') === '960x540' ? '960x540' : '1280x720',

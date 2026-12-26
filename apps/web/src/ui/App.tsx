@@ -28,7 +28,7 @@ function showCode(code: string | null) {
 async function loadWorld(): Promise<World> {
   if (url.scene === 'synthetic') return new SyntheticScene();
   const data = await loadBridge();
-  return data ? new BridgeWorld(data, url.startMetres) : new SyntheticScene();
+  return data ? new BridgeWorld(data, url.startMetres, url.route) : new SyntheticScene();
 }
 
 export function App() {
@@ -232,7 +232,7 @@ export function App() {
               {online.state.ride && <button type="button" onClick={() => online.setRide(null)}>End ride</button>}
             </p>
           )}
-          <p>M meeting point · C car · B motorbike ·{online && ' blue: friends · D next stop ·'} orange squares: the map ends here · {keyLabel(bindings.map)} closes the map</p>
+          <p>M meeting point · C car · B motorbike ·{online && ' blue: friends · D next stop ·'} blue line: metro, with station names · orange squares: the map ends here · {keyLabel(bindings.map)} closes the map</p>
         </div>
       )}
       {panel === 'settings' && (

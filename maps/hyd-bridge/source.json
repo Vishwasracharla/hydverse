@@ -1,6 +1,6 @@
 {
   "id": "hyd-bridge",
-  "description": "Durgam Cheruvu Cable Bridge corridor, Madhapur to Jubilee Hills",
+  "description": "Durgam Cheruvu Cable Bridge, Madhapur, Mindspace, HITEC City and Cyber Towers",
   "source": "OpenStreetMap through the Overpass API",
   "url": "https://overpass-api.de/api/interpreter",
   "license": "ODbL 1.0",
@@ -10,10 +10,10 @@
   "bbox": {
     "south": 17.422,
     "west": 78.373,
-    "north": 17.44,
+    "north": 17.461,
     "east": 78.4115
   },
-  "sha256": "ccb18e59d8a563298e2da9b3c06d86cbae1b03a2b9c9cdfad4888bc55fb3d948",
+  "sha256": "e3d0d2b1414e047ea542e5654b5dafc2927ee32248bf548d065ff9cf61987558",
   "projection": "EPSG:32644",
   "origin": {
     "lon": 78.39,
@@ -21,18 +21,21 @@
   },
   "tileSize": 256,
   "tiles": {
-    "minX": -5,
+    "minX": -7,
     "maxX": 7,
-    "minZ": -3,
+    "minZ": -12,
     "maxZ": 3
   },
   "knownGaps": [
-    "OpenStreetMap has no elevation here. Ground is flat, and every deck, ramp and water height is hand-authored.",
+    "OpenStreetMap has no elevation here. Ground is flat, and every deck, ramp, underpass and water height is hand-authored.",
     "Almost all building heights are missing, so they are estimated from footprint size.",
     "No road has a width tag. Widths come from lane counts or road class.",
     "Pylon position, pylon shape, cable count and cable layout are estimates. Published pylon heights disagree (50 m and 57 m).",
-    "The Mindspace underpass and most of the Bio-Diversity flyovers lie outside the boundary. The short piece of the Level 2 flyover inside it is drawn at ground level.",
-    "Five ground roads beside the ends of the ramps lose up to 3 m of width, because the source gives centrelines but no widths. The build report lists them.",
-    "Metro viaduct, footpaths, steps, trees, signals and signs are not built."
+    "Bio-Diversity Level 1 leaves the map at its west end while still elevated. Neither Bio-Diversity flyover can be reached legally from inside the map, because their approach roads start outside it.",
+    "Metro track position is from the source. Its height, piers and station halls are estimates. Some spans have no pier, because the source gives no road widths to show where one fits.",
+    "Five short residential or service roads tagged below ground are drawn at ground level.",
+    "Some ground roads beside the ends of ramps lose width, because the source gives centrelines but no widths. The build report lists them.",
+    "Cyber Towers and other landmark buildings are plain blocks from their footprints.",
+    "Footpaths, steps, trees, signals and signs are not built."
   ]
 }

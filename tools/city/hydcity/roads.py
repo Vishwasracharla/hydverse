@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 
 import numpy as np
+from shapely import unary_union
 from shapely.geometry import LineString, Point, Polygon, box
 
 LANE = 3.3
@@ -211,10 +212,21 @@ class Chain:
     width: float
     lanes: int
     has_median: bool
+    covered: tuple[float, float] | None = None  # Chainage where the ground carries on above an underpass
 
     @cached_property
     def footprint(self) -> Polygon:
         return Polygon(np.vstack([self.left, self.right[::-1]])).buffer(0)
+
+    def is_covered(self, k: int) -> bool:
+        """True when the segment after vertex k has ground above it."""
+        return self.covered is not None and self.covered[0] <= (self.s[k] + self.s[k + 1]) / 2 <= self.covered[1]
+
+    def strips(self, wanted) -> Polygon:
+        """Plan area of the segments that pass wanted(k)."""
+        return unary_union([
+            Polygon([*self.left[[k, k + 1]], *self.right[[k + 1, k]]]).buffer(0) for k in range(len(self.s) - 1) if wanted(k)
+        ])
 
     def height_at(self, x: float, z: float) -> float:
         return float(np.interp(self.line.project(Point(x, z)), self.s, self.heights))
@@ -240,7 +252,7 @@ def build_chains(specs: list[dict], ways: dict, nodes: dict, region: Polygon, st
         if full.project(Point(line.coords[0])) > full.project(Point(line.coords[-1])):
             line = line.reverse()
         # Original vertices are kept, so plan geometry matches the source exactly.
-        fixed = [line.project(Point(c)) for c in line.coords[1:-1]]
+        fixed = [line.project(Point(c)) for c in line.coords[1:-1]] + spec.get("covered", [])
         s = np.unique(np.round(np.concatenate([[0, line.length], fixed, np.arange(0, line.length, step)]), 3))
         s = s[np.concatenate([[True], np.diff(s) > 0.05])]
         s[-1] = line.length
@@ -287,5 +299,6 @@ def build_chains(specs: list[dict], ways: dict, nodes: dict, region: Polygon, st
             top, end = follow[fall[0]], run[-1]
             ease = min(15.0, end * 0.12)
             heights[fall] = smooth_profile([[0, top], [ease, top * (1 - 0.6 * ease / end)], [end - ease, top * 0.6 * ease / end], [end, 0]], run)
-        chains[spec["id"]] = Chain(spec["id"], spec["ways"], line, s, points, heights, left, right, width, lanes, "median" in spec)
+        chains[spec["id"]] = Chain(spec["id"], spec["ways"], line, s, points, heights, left, right, width, lanes, "median" in spec,
+                                  tuple(spec["covered"]) if "covered" in spec else None)
     return chains
