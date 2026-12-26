@@ -19,6 +19,8 @@ export class Visuals {
   /** Generic walls for buildings outside the detailed area */
   facade!: THREE.MeshStandardMaterial;
   district: District | null = null;
+  /** The headlight beam of the vehicle this player is in. It is dimmed, not removed: removing a light rebuilds every program. */
+  readonly beam = new THREE.SpotLight('#ffedcf', 0, 70, 0.5, 0.65, 1.6);
   private readonly clock = { value: 0 };
   private readonly night = { value: 0 };
 
@@ -31,7 +33,10 @@ export class Visuals {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     this.sky = new Sky(renderer, scene);
     this.library = new Library(renderer, QUALITY[quality].anisotropy);
-    scene.add(this.sky.root);
+    this.beam.position.set(0, 0.75, -1.6);
+    this.beam.target.position.set(0, -0.6, -16);
+    this.beam.visible = false;
+    scene.add(this.sky.root, this.beam, this.beam.target);
   }
 
   static async load(renderer: THREE.WebGLRenderer, scene: THREE.Scene, quality: QualityName, time: TimeOfDay, map: { base: string; hash: string; tileSize: number; waterY: number } | null, distance: number, start: readonly [number, number] = [0, 0]): Promise<Visuals> {
@@ -74,6 +79,7 @@ export class Visuals {
   private applyTime(): void {
     const level = { afternoon: 0, sunset: 0.3, night: 1 }[this.sky.time];
     this.night.value = level;
+    this.beam.visible = this.dark;
     this.district?.setNight(level);
   }
 
@@ -88,6 +94,12 @@ export class Visuals {
     return this.garage.create(kind);
   }
 
+  /** Fits the headlight beam to a vehicle, or switches it off. */
+  shine(body: THREE.Object3D | null): void {
+    this.beam.intensity = body ? 260 : 0;
+    if (body && this.beam.parent !== body) body.add(this.beam, this.beam.target);
+  }
+
   update(camera: THREE.Vector3, x: number, y: number, z: number, dt: number, ahead?: readonly [number, number]): void {
     this.clock.value += dt;
     this.sky.follow(camera, x, y, z);
@@ -96,6 +108,7 @@ export class Visuals {
 
   dispose(): void {
     this.sky.dispose();
+    this.beam.dispose();
     this.garage.dispose();
     this.district?.dispose();
     for (const m of Object.values(this.surfaces ?? {})) m.dispose();

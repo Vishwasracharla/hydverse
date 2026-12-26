@@ -150,24 +150,15 @@ export class Garage {
     own.push(shade.material);
     body.add(shade);
 
-    let beam: THREE.SpotLight | null = null;
     return {
       root, body, chassis, wheels, front,
-      light: (night, braking, mine) => {
+      light: (night, braking) => {
         for (const m of lamps.head) m.emissiveIntensity = night ? 7 : 0.6;
         for (const m of lamps.brake) m.emissiveIntensity = braking ? 5 : night ? 1.4 : 0.15;
-        if (night && mine && !beam) {
-          beam = new THREE.SpotLight('#ffedcf', 260, 70, 0.5, 0.65, 1.6);
-          beam.position.set(0, 0.75, -1.6);
-          beam.target.position.set(0, -0.6, -16);
-          body.add(beam, beam.target);
-        }
-        if (beam) beam.visible = night && mine;
       },
       dispose: () => {
         for (const m of own) m.dispose();
         body.traverse((o) => o.name === 'own' && o instanceof THREE.Mesh && o.geometry.dispose());
-        beam?.dispose();
       },
     };
   }

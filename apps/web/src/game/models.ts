@@ -19,7 +19,7 @@ export interface VehicleModel {
   chassis: THREE.Object3D;
   wheels: THREE.Object3D[];
   front: THREE.Object3D[];
-  light(night: boolean, braking: boolean, mine: boolean): void;
+  light(night: boolean, braking: boolean): void;
   dispose(): void;
 }
 

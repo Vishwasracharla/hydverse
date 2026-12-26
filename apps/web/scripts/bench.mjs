@@ -38,7 +38,9 @@ try {
   const { port } = server.httpServer.address();
   const loadBefore = os.loadavg()[0];
   await page.goto(`http://127.0.0.1:${port}/?${query}`);
-  await page.waitForTimeout(Math.min(10, seconds / 2) * 1000);
+  // Taken during the warm-up, because a screenshot holds up the game for a moment.
+  await page.getByText('Warming up').waitFor({ timeout: 60_000 });
+  await page.waitForTimeout(3000);
   await mkdir(out, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   await page.screenshot({ path: path.join(out, `${stamp}.png`) });

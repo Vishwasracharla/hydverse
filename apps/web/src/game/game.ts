@@ -118,6 +118,8 @@ export class Game {
   private bench: BenchmarkRun | null = null;
   private lastFrameMs: number | null = null;
   private lastHudMs = 0;
+  /** Counts preparations, so only the newest one starts the loop */
+  private preparing = 0;
   private fixedView: { from: THREE.Vector3; at: THREE.Vector3 } | null = null;
   private recent: number[] = [];
   private internal = { width: 1, height: 1 };
@@ -146,7 +148,9 @@ export class Game {
         fault = 'Realistic graphics could not load, so the game is drawn plainly.';
       }
     }
-    return new Game(renderer, scene, visuals, fault, canvas, world, sim, capabilities, settings, scripted, events, online);
+    const game = new Game(renderer, scene, visuals, fault, canvas, world, sim, capabilities, settings, scripted, events, online);
+    await game.prepare();
+    return game;
   }
 
   private constructor(
@@ -212,7 +216,63 @@ export class Game {
     }, { signal });
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(canvas);
-    this.renderer.setAnimationLoop((now) => this.frame(now));
+  }
+
+  /**
+   * Builds every graphics program while the loading screen is up, then starts drawing.
+   * Left to the first frame, they build one after another and stop the game for seconds.
+   */
+  private async prepare(): Promise<void> {
+    const mine = ++this.preparing;
+    const { renderer, scene, visuals, shown } = this;
+    const { camera } = this.follow;
+    renderer.setAnimationLoop(null);
+    if (visuals) {
+      // The camera has not moved yet, and streaming around its old place would drop the scenery just loaded.
+      visuals.update(new THREE.Vector3(shown.x, shown.y + 2, shown.z), shown.x, shown.y, shown.z, 0);
+      await renderer.compileAsync(scene, camera).catch(() => {});
+      if (this.abort.signal.aborted || mine !== this.preparing) return;
+      // One full picture with nothing culled also builds the shadow programs and uploads the geometry.
+      const before: [THREE.Object3D, boolean, boolean][] = [];
+      const empty: THREE.InstancedMesh[] = [];
+      const lit = new Set<THREE.Object3D>();
+      scene.traverseVisible((o) => { if (o instanceof THREE.Light) lit.add(o); });
+      scene.traverse((o) => {
+        before.push([o, o.visible, o.frustumCulled]);
+        // The number of lights is part of every program, so hidden lights stay hidden.
+        o.visible = !(o instanceof THREE.Light) || lit.has(o);
+        o.frustumCulled = false;
+        if (o instanceof THREE.InstancedMesh && !o.count && o.instanceMatrix.count) {
+          o.count = 1;
+          empty.push(o);
+        }
+      });
+      renderer.render(scene, camera);
+      for (const [o, visible, culled] of before) Object.assign(o, { visible, frustumCulled: culled });
+      for (const o of empty) o.count = 0;
+      await this.drawn();
+      if (this.abort.signal.aborted || mine !== this.preparing) return;
+    }
+    this.lastFrameMs = null;
+    renderer.setAnimationLoop((now) => this.frame(now));
+  }
+
+  /** Day and night use different programs, so the picture holds still while they are swapped. */
+  private async relight(settings: GraphicsSettings): Promise<void> {
+    const mine = ++this.preparing;
+    await this.visuals!.setTime(settings.time, settings.drawDistance).catch(() => {});
+    if (mine === this.preparing && !this.abort.signal.aborted) await this.prepare();
+  }
+
+  /** Waits for the graphics chip to finish what it was given, without holding up the page. */
+  private async drawn(): Promise<void> {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!sync) return;
+    gl.flush();
+    const until = performance.now() + 15_000;
+    while (!gl.isContextLost() && performance.now() < until && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) await new Promise((r) => setTimeout(r, 30));
+    gl.deleteSync(sync);
   }
 
   /** The car or motorbike to drive in the lane, and the other waiting on the left, clear of the scripted line. */
@@ -249,7 +309,7 @@ export class Game {
     const { visuals } = this;
     if (visuals) {
       if (visuals.quality !== settings.quality) visuals.setQuality(settings.quality);
-      if (before.time !== settings.time) void visuals.setTime(settings.time, settings.drawDistance).catch(() => {});
+      if (before.time !== settings.time) void this.relight(settings);
       else visuals.sky.haze(settings.drawDistance);
     } else {
       this.world.setMaterials(settings.materials);
@@ -441,6 +501,7 @@ export class Game {
       this.rock(a, dt);
     }
     for (const f of this.figures.values()) this.showFigure(f, alpha, dt);
+    this.visuals?.shine(this.actors.find((a) => a.vehicle === this.player.seat?.vehicle)?.model.body ?? null);
     const { player, shown } = this;
     const seat = player.seat;
     if (seat) {
@@ -472,9 +533,8 @@ export class Game {
     }
     model.chassis.rotation.x = a.push * 0.0042;
     model.chassis.rotation.z = vehicle.kind === 'car' ? -a.sway * 0.0055 : 0;
-    const mine = this.player.seat?.vehicle === vehicle;
     const manned = Object.values(vehicle.occupants).some(Boolean);
-    model.light(!!this.visuals?.dark && manned, manned && a.push < -1.6, mine);
+    model.light(!!this.visuals?.dark && manned, manned && a.push < -1.6);
   }
 
   private showFigure(f: Figure, alpha: number, dt: number): void {
