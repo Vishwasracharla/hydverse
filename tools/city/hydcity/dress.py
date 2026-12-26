@@ -436,13 +436,15 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
         kind, sure = kind_of(tags, area, height, roll)
         kinds[kind] += 1
         for p in polygons(shape):
-            rings = [[[round(x, 2), round(z, 2)] for x, z in orient(p, 1.0).simplify(0.15).exterior.coords[:-1]]]
+            outline = orient(p.simplify(0.15), 1.0)
+            rings = [[[round(x, 2), round(z, 2)] for x, z in ring.coords[:-1]]
+                     for ring in (outline.exterior, *outline.interiors)]
             c = p.representative_point()
             near_line = street_lines[int(index.nearest(c))]
             q = near_line.interpolate(near_line.project(c))
             buildings.append({
                 "id": source, "ring": rings[0], "h": round(height, 2), "kind": kind, "tagged": sure, "seed": roll.randrange(1 << 30),
-                "name": tags.get("name"), "street": [round(q.x, 1), round(q.y, 1)], "from": sources[source], **({"te": tags["name:te"]} if "name:te" in tags else {}), **({"landmark": mark["id"]} if mark else {}), **({"holes": True} if p.interiors else {}),
+                "name": tags.get("name"), "street": [round(q.x, 1), round(q.y, 1)], "from": sources[source], **({"te": tags["name:te"]} if "name:te" in tags else {}), **({"landmark": mark["id"]} if mark else {}), **({"courtyards": rings[1:]} if len(rings) > 1 else {}),
             })
     chains = {
         c.id: {k: [[round(float(x), 2), round(float(h), 2), round(float(z), 2)] for (x, z), h in zip(side, c.heights)] for k, side in (("left", c.left), ("right", c.right))}

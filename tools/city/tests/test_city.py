@@ -196,3 +196,47 @@ def test_added_buildings_never_overlap_mapped_ones():
     assert set(shapes) == {"relation/70", "google/a", "google/c"}
     assert shapes["google/a"].intersection(shapes["relation/70"]).area == pytest.approx(0, abs=1e-6)
     assert {r["source"]: (r["height"], r["from"]) for r in ctx["records"]}["relation/70"] == (17.5, "satellite")
+
+
+def test_local_width_needs_consistent_frontage_and_preserves_metadata():
+    from hydcity.roads import fit_local_streets, Edge
+    e = Edge(1, 1, 2, [(0, 0), (50, 0)], {"highway": "residential"}, 6, "class", False, True, 50)
+    fit_local_streets([e], [box(22, 2.9, 25, 10)], {})
+    assert e.width == 6
+    row = [box(3, 2.9, 48, 10)]
+    fit_local_streets([e], row, {1})
+    assert e.width == 6
+    fit_local_streets([e], row, {})
+    assert (e.width, e.width_source) == (4.9, "frontage-estimate")
+    e.width, e.width_source = 6, "width"
+    fit_local_streets([e], row, {})
+    assert e.width == 6
+
+
+def test_lane_and_carriageway_evidence():
+    from hydcity.roads import lane_count
+    t = {"highway": "primary", "lanes:forward": "2", "lanes:backward": "1"}
+    assert lane_count(t, False) == 3
+    assert road_width({**t, "width:carriageway": "8 m", "width": "11"}, False) == (8, "width")
+    assert road_width({**t, "width": "nan"}, False)[1] == "lanes"
+
+
+def test_only_restriction_obeys_direction_and_car_exceptions():
+    from hydcity.roads import Edge, turn_bans
+    edges = [Edge(n, 2, n+10, [], {}, 4, "class", True, True) for n in (4, 5)]
+    rel = {"tags": {"type": "restriction", "restriction": "only_left_turn"},
+           "members": [{"type": "way", "role": "from", "ref": 1},
+                       {"type": "node", "role": "via", "ref": 2},
+                       {"type": "way", "role": "to", "ref": 4}]}
+    assert turn_bans(edges, [rel]) == [(1, 2, 5)]
+    rel["tags"]["except"] = "bicycle;motorcar"
+    assert not turn_bans(edges, [rel])
+
+
+def test_narrowed_road_is_not_painted_with_lanes_too_thin_to_use():
+    from hydcity.build import painted_lanes
+    from hydcity.roads import Edge
+
+    road = lambda width: Edge(1, 1, 2, [(0, 0), (50, 0)], {"highway": "primary", "lanes": "4"}, width, "separation", True, True, 50)
+    assert painted_lanes(road(13.8)) == 4
+    assert painted_lanes(road(7.8)) == 2

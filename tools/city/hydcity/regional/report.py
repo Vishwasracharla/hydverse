@@ -145,7 +145,7 @@ Distances are the shortest legal way in the full regional road network, and the 
 - Source roads inside the map: {r["sourceKmInsideMap"]} km. Built: {r["builtKm"]} km. Missing roads for cars: {len(r["missingWays"])}.
 - {n(r["centreLinePointsOnSurface"][0])} of {n(r["centreLinePointsOnSurface"][1])} points along the mapped centre lines lie on the built road surface.
 - On divided roads the opposite side is on the driver's right at {n(side["right"])} of {n(side["right"] + side["left"])} points, which agrees with driving on the left.
-- Widths: {r["widthFrom"].get("width", 0)} road pieces use a recorded width, {n(r["widthFrom"].get("lanes", 0))} a lane count, {r["widthFrom"].get("separation", 0)} the measured gap to the opposite side, and {n(r["widthFrom"].get("class", 0))} a typical width for their type. **Most widths are therefore estimates.**
+- Widths: {r["widthFrom"].get("width", 0)} road pieces use a recorded width, {n(r["widthFrom"].get("lanes", 0))} a lane count, {r["widthFrom"].get("separation", 0)} the measured gap to the opposite side, {n(r["widthFrom"].get("frontage-estimate", 0))} an estimate constrained by nearby buildings, and {n(r["widthFrom"].get("class", 0))} a typical width for their type. **Most widths are therefore estimates.**
 - Roads cross on different levels without joining unless the source joins them. The build stops if two roads cross at ground level without a junction.
 - Not built, because they are not for cars: {", ".join(f"{v} {k}" for k, v in list(r["notBuiltBecauseNotForCars"].items())[:5])}.
 

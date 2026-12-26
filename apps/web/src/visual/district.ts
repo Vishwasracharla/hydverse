@@ -210,15 +210,7 @@ export class District {
       return x;
     };
     const glass = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.09, metalness: 0.55, envMapIntensity: 1.35, color: '#b8c6cc' }));
-    glass.onBeforeCompile = (s) => {
-      s.uniforms.uNight = uniform;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRoom;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoom = uv.x;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRoom; uniform float uNight;')
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          float lampOn = step(0.52, vRoom);
-          vec3 lampTone = mix(vec3(1.0, 0.62, 0.3), vec3(0.75, 0.88, 1.0), step(0.86, fract(vRoom * 37.0)));
-          totalEmissiveRadiance += lampTone * lampOn * uNight * (0.35 + 0.9 * fract(vRoom * 91.0));`);
-    };
+    applyWindowDepth(glass, uniform);
     const sign = own(new THREE.MeshStandardMaterial({ map: signs, vertexColors: true, roughness: 0.5, emissive: '#ffffff', emissiveMap: signs, emissiveIntensity: 0.06 }));
     const glow = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, color: '#dfe5e6', emissive: '#ffffff', emissiveIntensity: 0 }));
     const cable = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0 }));
@@ -383,4 +375,33 @@ function leafy(m: THREE.MeshStandardMaterial, cards: boolean): void {
         diffuseColor.rgb *= mix(vec3(0.8, 0.86, 0.78), vec3(1.2, 1.04, 0.86), vTree) * 1.3;`);
   };
   m.customProgramCacheKey = () => `leaf-${cards}`;
+}
+
+
+/** One pass for daylight reflections, recessed blinds and individual lamps.
+ * Pane U stores a stable random seed and V runs from the sill to the lintel. */
+export function applyWindowDepth(glass: THREE.MeshStandardMaterial, uniform: { value: number }): void {
+  glass.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = uniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPane;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPane; uniform float uNight;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float roomSeed = vPane.x;
+        float lampOn = step(0.52, roomSeed);
+        float facingGlass = max(0.0, dot(normalize(vViewPosition), normal));
+        float shift = 0.09 * vViewPosition.y / max(0.5, dot(vViewPosition, normal));
+        float interiorY = clamp(vPane.y + shift, 0.0, 1.0);
+        float blindBottom = mix(0.26, 1.13, fract(roomSeed * 17.3));
+        float blind = smoothstep(blindBottom - 0.015, blindBottom + 0.015, interiorY);
+        float slats = 1.0 - 0.14 * (1.0 - smoothstep(0.012,0.04,fwidth(interiorY)))
+                          * cos(interiorY * 150.8);
+        float recess = 0.65 + 0.35 * smoothstep(0.0, 0.15, min(vPane.y,1.0-vPane.y));
+        vec3 lampTone = mix(vec3(1.0,0.62,0.3), vec3(0.75,0.88,1.0), step(0.86,fract(roomSeed*37.0)));
+        totalEmissiveRadiance += recess * facingGlass * (
+          vec3(0.16,0.155,0.135) * blind * slats * (1.0 - uNight) +
+          lampTone * lampOn * uNight * (0.35 + 0.9 * fract(roomSeed*91.0)) * mix(1.0,0.4*slats,blind));`);
+  };
 }

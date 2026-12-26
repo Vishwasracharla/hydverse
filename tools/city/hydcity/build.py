@@ -16,7 +16,7 @@ from shapely.prepared import prep
 from shapely.strtree import STRtree
 
 from .mesh import face_up, fill, lift, polygons, prism, quads, walls
-from .roads import MAJOR, Router, build_chains, build_graph, fit_widths
+from .roads import MAJOR, Router, build_chains, build_graph, fit_widths, fit_local_streets, lane_count, turn_bans
 from .source import Projection
 
 FLOOR = 3.3
@@ -285,12 +285,18 @@ def add_metro(tiles: Tiles, spec: dict, nodes: dict, ways: dict, halls: list, re
     return {"piers": piers, "lines": lines, "stations": stations, "halls": shells, "gaps": len(empty)}
 
 
+def painted_lanes(e) -> int:
+    """The recorded lane count, unless the road was narrowed and could not hold that many."""
+    recorded = lane_count(e.tags, e.oneway) or max(2, round(e.width / 3.4))
+    return max(1, min(recorded, int(e.width / 2.7)))
+
+
 def add_ground_markings(tiles: Tiles, edges, elevated: set[int], pits) -> None:
     dashes, open_pit = [], prep(pits)
     for e in edges:
         if e.way in elevated or e.tags["highway"] not in MAJOR or e.width < 6:
             continue
-        lanes = max(2, round(e.width / 3.4))
+        lanes = painted_lanes(e)
         line = LineString(e.points)
         for lane in range(1, lanes):
             off = -e.width / 2 + e.width * lane / lanes
@@ -388,6 +394,9 @@ def compile_map(elements: list[dict], config: dict, fixes: dict, merged: dict | 
         else:
             e.heights = [0.0] * len(e.points)
 
+    # Use mapped footprints before trimming. Satellite alignment is too uncertain for this.
+    fit_local_streets(edges, [g for _, t, g in areas if t.get("building", "no") not in
+                               {"no", "roof", "train_station", "bridge"} and g.area >= 20], elevated)
     ground_roads = unary_union([
         LineString(e.points).buffer(e.width / 2, cap_style="round", join_style="round", quad_segs=4)
         for e in edges if e.way not in elevated
@@ -467,18 +476,24 @@ def compile_map(elements: list[dict], config: dict, fixes: dict, merged: dict | 
         c = shape.representative_point()
         key = tiles.key(c.x, c.y)
         side, uv = walls(shape, 0, height)
+        # Align the texture to whole storeys. Negative U selects the office glazing
+        # shader without a new draw call or a change to the tile binary format.
+        office = tags.get("building") == "office" or tags.get("office", "no") != "no"
+        levels = str(tags.get("building:levels", ""))
+        count = int(levels) if levels.isdecimal() and len(levels) <= 3 else 0
+        if not 2.2 <= height / max(count, 1) <= 6 or not count:
+            count = max(1, round(height / (3.9 if office else 3.2)))
+        uv[..., 1] *= 3.3 * count / height
+        uv[..., 0] += 3.6 * seeded.randrange(4)
+        if office:
+            uv[..., 0] = -uv[..., 0] - 14.4
         roof = fill(shape, height)
         tiles.add(key, "building", side, uv, color)
         tiles.add(key, "building", roof, np.zeros((len(roof), 3, 2)), tuple(int(v * 0.86) for v in color))
         records.append({"source": source, "height": round(height, 2), "from": kind})
         footprints.append((source, tags, shape, height, original))
 
-    restrictions = []
-    for r in relations:
-        if r["tags"].get("restriction", "").startswith("no_") and r["tags"].get("type") == "restriction":
-            m = {x["role"]: x["ref"] for x in r["members"]}
-            if {"from", "via", "to"} <= m.keys():
-                restrictions.append((m["from"], m["via"], m["to"]))
+    restrictions = turn_bans(edges, relations)
     router = Router(edges, restrictions)
     routes, paths = {}, {}
     for name, via in fixes.get("routes", {}).items():
@@ -543,7 +558,7 @@ def write(context: dict, out: Path, checks: dict) -> dict:
     graph = json.dumps({
         "edges": [{
             "way": e.way, "a": str(e.a), "b": str(e.b), "name": e.tags.get("name") or e.tags.get("ref"), "class": e.tags["highway"],
-            "width": round(e.width, 2), "oneway": e.oneway, "drivable": e.drivable,
+            "width": round(e.width, 2), "widthSource": e.width_source, "oneway": e.oneway, "drivable": e.drivable,
             "points": [[r(p[0]), r(h), r(p[1])] for p, h in zip(e.points, e.heights)],
         } for e in context["edges"]],
         "restrictions": [{"from": a, "via": str(b), "to": c} for a, b, c in context["restrictions"]],

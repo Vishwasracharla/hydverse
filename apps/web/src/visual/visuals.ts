@@ -109,7 +109,7 @@ export class Visuals {
 }
 
 /** Four by four bays of varied windows, so distant blocks do not repeat one window. */
-function facadeMaterial(night: { value: number }, anisotropy: number): THREE.MeshStandardMaterial {
+export function facadeMaterial(night: { value: number }, anisotropy: number): THREE.MeshStandardMaterial {
   const N = 4, S = 512, B = S / N;
   const draw = (paint: (g: CanvasRenderingContext2D) => void, colour: boolean) => {
     const c = document.createElement('canvas');
@@ -166,10 +166,29 @@ function facadeMaterial(night: { value: number }, anisotropy: number): THREE.Mes
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        // Negative U is reserved for mapped offices. Roof UVs remain zero.
+        vec2 bay = vec2(abs(vMapUv.x), vMapUv.y) * 4.0;
+        vec2 localBay = fract(bay);
+        float officeMask = 0.0;
+        if (vMapUv.x < 0.0) {
+          vec2 edge = min(localBay, 1.0 - localBay);
+          float pane = abs(localBay.x - 0.5);
+          float aa = clamp(fwidth(bay.x), 0.002, 0.15);
+          float mullion = smoothstep(0.005, 0.011 + aa, min(pane, edge.x));
+          float slab = smoothstep(0.06, 0.10, edge.y);
+          officeMask = mullion * slab;
+          float blind = fract(sin(dot(floor(bay * vec2(2.,1.)),vec2(13.1,57.7))) * 4375.1);
+          vec3 glazing = mix(vec3(0.045,0.105,0.15), vec3(0.21,0.34,0.41), blind);
+          glazing *= 0.72 + 0.28 * localBay.y;
+          diffuseColor.rgb = mix(vec3(0.27,0.31,0.33) * (0.6 + 0.4 * slab), glazing, officeMask);
+        }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        if (vMapUv.x < 0.0) roughnessFactor = mix(0.68, 0.16, officeMask);`)
       .replace('#include <emissivemap_fragment>', `
         vec2 room = floor(vMapUv * 4.0);
         float r1 = fract(sin(dot(room, vec2(41.3, 289.1))) * 43758.5);
-        totalEmissiveRadiance += vec3(1.0, 0.68, 0.36) * step(0.6, r1) * (1.0 - texelRoughness.g) * uNight * 0.8;`);
+        totalEmissiveRadiance += vec3(1.0, 0.68, 0.36) * step(0.6, r1) * (vMapUv.x < 0.0 ? officeMask : 1.0 - texelRoughness.g) * uNight * 0.8;`);
   };
   return m;
 }

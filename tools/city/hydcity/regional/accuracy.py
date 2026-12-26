@@ -15,7 +15,7 @@ from shapely import prepare, unary_union
 from shapely.geometry import LineString, Point, box
 
 from ..build import compile_map, travel
-from ..roads import CLASS_WIDTH, Router, build_graph
+from ..roads import CLASS_WIDTH, Router, build_graph, turn_bans
 from ..source import load
 from .area import elements
 
@@ -32,14 +32,8 @@ def main() -> None:
     source = elements(ROOT / "maps/west-hyderabad/.cache")
     nodes = {e["id"]: proj.local(e["lon"], e["lat"]) for e in source.values() if e["type"] == "node"}
     ways = {e["id"]: e for e in source.values() if e["type"] == "way" and "highway" in e.get("tags", {})}
-    banned = []
-    for r in source.values():
-        t = r.get("tags", {})
-        if r["type"] == "relation" and t.get("type") == "restriction" and t.get("restriction", "").startswith("no_"):
-            m = {x["role"]: x["ref"] for x in r["members"]}
-            if {"from", "via", "to"} <= m.keys():
-                banned.append((m["from"], m["via"], m["to"]))
     edges, _ = build_graph(ways, nodes, box(-9000, -7000, 9000, 7000))
+    banned = turn_bans(edges, (r for r in source.values() if r["type"] == "relation"))
     router = Router(edges, banned)
 
     drives = []

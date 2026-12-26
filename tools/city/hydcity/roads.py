@@ -40,18 +40,86 @@ class Edge:
     heights: list[float] = field(default_factory=list)
 
 
+def lane_count(tags: dict, oneway: bool) -> int | None:
+    def count(key):
+        s = str(tags.get(key, "")).strip()
+        return int(s) if s.isdecimal() and len(s) <= 2 and 0 < int(s) <= 16 else None
+
+    if n := count("lanes"):
+        return n
+    if oneway:
+        return count("lanes:backward" if direction(tags) < 0 else "lanes:forward")
+    a, b = count("lanes:forward"), count("lanes:backward")
+    if a and b:
+        return a + b + (count("lanes:both_ways") or 0)
+    return None
+
+
 def road_width(tags: dict, oneway: bool) -> tuple[float, str]:
-    try:
-        return max(2.5, float(tags["width"].removesuffix("m"))), "width"
-    except (KeyError, ValueError):
-        pass
-    try:
-        lanes = int(tags["lanes"])
-        if lanes > 0:
-            return max(4.5, lanes * LANE + 0.6), "lanes"
-    except (KeyError, ValueError):
-        pass
+    for key in ("width:carriageway", "width"):
+        raw = str(tags.get(key, "")).strip().lower()
+        try:
+            width = float(raw.removesuffix("m"))
+            if math.isfinite(width) and 0 < width <= 60:
+                return max(2.5, width), "width"
+        except ValueError:
+            pass
+    if lanes := lane_count(tags, oneway):
+        return max(4.5, lanes * LANE + 0.6), "lanes"
     return CLASS_WIDTH[tags["highway"]][0 if oneway else 1], "class"
+
+
+def fit_local_streets(edges, buildings, elevated):
+    """Only reduce class estimates where several cross sections meet nearby walls."""
+    if not buildings:
+        return
+    tree = STRtree(buildings)
+    for e in edges:
+        if (e.width_source != "class" or e.way in elevated or e.length < 12
+                or e.tags["highway"] not in {"residential", "living_street", "service", "unclassified"}
+                or e.tags.get("bridge") or e.tags.get("tunnel")):
+            continue
+        line = LineString(e.points)
+        radius = e.width / 2 + 0.4
+        idx = tree.query(line, predicate="dwithin", distance=radius)
+        if not len(idx):
+            continue
+        # A footprint across the centre line is an alignment conflict, not evidence of width.
+        nearby = [buildings[i] for i in idx if line.distance(buildings[i]) > 1.5]
+        if not nearby:
+            continue
+        gaps = [min(line.interpolate(f, normalized=True).distance(b) for b in nearby)
+                for f in (0.15, 0.325, 0.5, 0.675, 0.85)]
+        limit = max(3.2 if e.tags["highway"] == "service" else 3.8,
+                    e.width * 0.75, 2 * (sorted(gaps)[2] - 0.45))
+        if limit < e.width - 0.1:
+            e.width, e.width_source = round(limit, 2), "frontage-estimate"
+
+
+def turn_bans(edges, relations):
+    """Expand unconditional single-via-node only_* turns into graph-compatible bans."""
+    exits = defaultdict(set)
+    for e in edges:
+        if e.drivable:
+            exits[e.a].add(e.way)
+            if not e.oneway:
+                exits[e.b].add(e.way)
+    bans = set()
+    for rel in relations:
+        t = rel.get("tags", {})
+        if t.get("type") != "restriction" or set(t.get("except", "").split(";")) & {"motorcar", "motor_vehicle", "vehicle"}:
+            continue
+        rule = t.get("restriction:motorcar", t.get("restriction:motor_vehicle", t.get("restriction", "")))
+        parts = rel["members"]
+        m = {x["role"]: x["ref"] for x in parts if x["type"] == ("node" if x["role"] == "via" else "way")}
+        if len(parts) != 3 or set(m) != {"from", "via", "to"}:
+            continue
+        a, v, b = m["from"], m["via"], m["to"]
+        if rule.startswith("no_"):
+            bans.add((a, v, b))
+        elif rule.startswith("only_") and b in exits[v]:
+            bans.update((a, v, other) for other in exits[v] if other != b)
+    return sorted(bans)
 
 
 def direction(tags: dict) -> int:
@@ -92,7 +160,7 @@ def build_graph(ways: dict, nodes: dict, bounds: Polygon) -> tuple[list[Edge], l
         if sense < 0:
             refs.reverse()
         width, source = road_width(tags, sense != 0)
-        access = tags.get("motor_vehicle", tags.get("vehicle", tags.get("access")))
+        access = tags.get("motorcar", tags.get("motor_vehicle", tags.get("vehicle", tags.get("access"))))
         drivable = access not in ("no", "private")
 
         def emit(ids, pts):

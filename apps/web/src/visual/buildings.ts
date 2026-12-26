@@ -6,6 +6,7 @@ import { Frame, Mesher, dice, rgb, shade, type RGB, type V3 } from './mesher';
 export interface Footprint {
   id: string;
   ring: [number, number][];
+  courtyards?: [number, number][][];
   h: number;
   kind: Kind;
   tagged: boolean;
@@ -131,7 +132,8 @@ export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }
     if (L > 1) out.wall.box(w, 0, L, 0, 0.5, 0, 0.06, shade(wallColour, 0.55), 'bu');
     if (L > 1 && s.ground !== 'shops') out.fine.box(w, 0, L, b.h + parapet - 0.12, b.h + parapet, 0, 0.09, white, 'b');
 
-    const first = s.ground === 'plain' ? 0 : 1;
+    // Shop walls away from the street get ordinary windows, so they are not blank.
+    const first = s.ground === 'plain' || (s.ground === 'shops' && !street) ? 0 : 1;
     if (s.curtain && L > 3) {
       curtain(w, first, floors, fh, out, glassTone, accent, wallColour, roll);
     } else {
@@ -156,14 +158,21 @@ export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }
       }
     }
     // Ground floor
-    if (s.ground === 'shops' || (street && s.ground === 'parking' && b.kind === 'apartment' && b.seed % 3 === 0)) {
-      if (street || s.ground === 'shops') shops += shopfronts(w, fh, out, signAt + shops, accent, roll);
+    if ((street && s.ground === 'shops') || (street && s.ground === 'parking' && b.kind === 'apartment' && b.seed % 3 === 0)) {
+      shops += shopfronts(w, fh, out, signAt + shops, accent, roll);
     } else if (s.ground === 'parking' && L > 5) {
       stilts(w, fh, out, wallColour, white);
     } else if (s.ground === 'lobby' && L > 3) {
       lobby(w, fh, out, accent, white, w === front);
     } else if (w === front && L > 3) {
       door(w, L * 0.5, out, rgb(pick(DOORS, roll)), white);
+    }
+  }
+  // The outside of an inner wall faces into the courtyard.
+  for (const ring of b.courtyards ?? []) {
+    for (const side of walls(ring) as Wall[]) {
+      const end = side.length;
+      out.wall.quad(side.at(end, 0, 0), side.at(0, 0, 0), side.at(0, b.h, 0), side.at(end, b.h, 0), shade(wallColour, 0.76));
     }
   }
   roof(b, out, roofs, floors, fh, wallColour, white, accent, s, roll);
@@ -374,10 +383,12 @@ function boundary(front: Wall, b: Footprint, out: BuildingMeshes, wall: RGB, acc
 function roof(b: Footprint, out: BuildingMeshes, roofs: RoofProp[], floors: number, fh: number, wall: RGB, white: RGB, accent: RGB, s: Style, roll: () => number): void {
   const y = b.kind === 'construction' ? floors * fh : b.h;
   const shape = b.ring.map(([x, z]) => new THREE.Vector2(x, z));
-  const faces = THREE.ShapeUtils.triangulateShape(shape, []);
+  const holes = (b.courtyards ?? []).map(ring => ring.map(([x,z]) => new THREE.Vector2(x,z)));
+  const faces = THREE.ShapeUtils.triangulateShape(shape, holes);
+  const vertices = shape.concat(...holes);
   const pts: V3[] = [];
   for (const f of faces) {
-    const [p, q, r] = f.map((i) => shape[i!]!) as [THREE.Vector2, THREE.Vector2, THREE.Vector2];
+    const [p, q, r] = f.map((i) => vertices[i!]!) as [THREE.Vector2, THREE.Vector2, THREE.Vector2];
     const up = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) < 0;
     for (const v of up ? [p, q, r] : [p, r, q]) pts.push([v.x, y, v.y]);
   }
@@ -385,14 +396,16 @@ function roof(b: Footprint, out: BuildingMeshes, roofs: RoofProp[], floors: numb
   if (b.kind === 'construction') return;
 
   // Rooftop rooms and tanks go where they fit inside the outline.
-  const inside = (x: number, z: number) => {
+  const inRing = (ring: Footprint["ring"], x: number, z: number) => {
     let hit = false;
-    for (let i = 0, j = b.ring.length - 1; i < b.ring.length; j = i++) {
-      const [ax, az] = b.ring[i]!, [bx, bz] = b.ring[j]!;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [ax, az] = ring[i]!, [bx, bz] = ring[j]!;
       if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) hit = !hit;
     }
     return hit;
   };
+  const inside = (x: number, z: number) =>
+    inRing(b.ring, x, z) && !b.courtyards?.some(ring => inRing(ring, x, z));
   const xs = b.ring.map((p) => p[0]), zs = b.ring.map((p) => p[1]);
   const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   const [e0, e1] = [b.ring[0]!, b.ring[1]!];
@@ -400,7 +413,7 @@ function roof(b: Footprint, out: BuildingMeshes, roofs: RoofProp[], floors: numb
   const spot = (r: number) => {
     for (let k = 0; k < 24; k++) {
       const [x, z] = [x0 + roll() * (x1 - x0), z0 + roll() * (z1 - z0)];
-      const clear = [0, 1, 2, 3, 4, 5, 6, 7].every((a) => inside(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r));
+      const clear = inside(x, z) && [0, 1, 2, 3, 4, 5, 6, 7].every((a) => inside(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r));
       if (clear) return [x, z] as const;
     }
     return null;
