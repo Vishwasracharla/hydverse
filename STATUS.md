@@ -10,10 +10,12 @@ M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but
 | M3 Multiplayer | Automated checks pass on 2026-12-26 with separate browsers on one laptop. Two-device test pending | Session 4 below |
 | M4 Voice | Automated checks pass on 2026-12-26 with a test tone on one laptop. Headphone test between two people and networks pending | Session 5 below |
 | M5 Pilot | Deployment rehearsed and load measured on one laptop on 2026-12-26. Nothing is online. Hosting approval and five pairs pending | Session 6 below |
+| Visual overhaul | Prototype around the bridge built on 2026-12-26. Owner review, full benchmark and browser tests pending | VISUAL_OVERHAUL.md |
 | M6 City | Stage 1, HITEC City, and stage 2, Gachibowli and the Financial District, pass automated checks on 2026-12-26. Recognition test pending. Later areas in COVERAGE.md | Sessions 7 and 8 below |
 
 ## Next action
 
+0. Owner: review the realistic area around the bridge. Then run the browser tests and the benchmark for each preset. The map is not extended before that.
 1. Owner: run `pnpm play:lan`, join from a second device with headphones, talk, drive apart and meet again (M3 and M4 gates).
 2. Owner: comment on the handling and confirm the place is recognizable (M1 and M2 gates).
 3. Owner: approve a server and domain (DEPLOY.md has steps and cost). Then deploy, repeat the load test there, and run PILOT.md with five pairs.

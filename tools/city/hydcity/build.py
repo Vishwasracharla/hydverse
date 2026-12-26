@@ -382,7 +382,7 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
     keep_clear = unary_union([LineString(e.points).buffer(e.width / 2 + 0.4, quad_segs=4) for e in edges if e.way not in elevated])
     no_build = unary_union([keep_clear, decks.buffer(0.8), lake])
     blocked, nearby = prep(no_build), {}
-    heights, records, trimmed, dropped = Counter(), [], [], []
+    heights, records, trimmed, dropped, footprints = Counter(), [], [], [], []
     for source, tags, shape in areas:
         if tags.get("building", "no") == "no" or not region.contains(shape.representative_point()):
             continue
@@ -413,6 +413,7 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
         tiles.add(key, "building", side, uv, color)
         tiles.add(key, "building", roof, np.zeros((len(roof), 3, 2)), tuple(int(v * 0.86) for v in color))
         records.append({"source": source, "height": round(height, 2), "from": kind})
+        footprints.append((source, tags, shape, height, original))
 
     restrictions = []
     for r in relations:
@@ -431,7 +432,7 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
     context = dict(
         proj=proj, tiles=tiles, region=region, nodes=nodes, ways=ways, areas=areas, edges=edges, cuts=cuts, chains=chains,
         elevated=elevated, ground_roads=ground_roads, lake=lake, routes=routes, paths=paths, router=router, piers=piers, pylons=pylons,
-        restrictions=restrictions, records=records, fixes=fixes, config=config, no_build=no_build, pits=pits, metro=metro,
+        restrictions=restrictions, records=records, fixes=fixes, config=config, no_build=no_build, pits=pits, metro=metro, footprints=footprints, soil=soil, green=green, decks=decks, low_decks=low_decks,
         report={
             "buildings": {"total": len(records), "heightFrom": dict(heights), "trimmedAwayFromRoads": trimmed, "dropped": dropped},
             "roads": {

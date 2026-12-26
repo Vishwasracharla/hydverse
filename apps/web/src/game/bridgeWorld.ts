@@ -2,6 +2,7 @@ import {
   MAP_FORMAT, RoadIndex, SOLID_LAYERS, readLayer, type MapManifest, type RoadGraph, type RoutePoint, type TileEntry, type TileProvider,
 } from '@hydverse/sim';
 import * as THREE from 'three';
+import type { Visuals } from '../visual/visuals';
 import type { GraphicsSettings } from './settings';
 import { TileStore } from './tileStore';
 import type { World } from './world';
@@ -15,6 +16,8 @@ const isDrawn = (name: string): name is LayerName => name in COLORS;
 
 /** Beyond this, tiles use plain walls and no road paint. */
 const DETAIL_DISTANCE = 380;
+/** Barrier shapes above this height are the plain bridge towers. */
+const TOWER_BASE = 15;
 const LOOK_AHEAD_SECONDS = 4;
 
 export interface BridgeData {
@@ -64,6 +67,7 @@ interface LoadedTile {
   z: number;
   meshes: { mesh: THREE.Mesh; name: LayerName }[];
   detailed: boolean;
+  key: string;
 }
 
 export class BridgeWorld implements World {
@@ -84,10 +88,13 @@ export class BridgeWorld implements World {
   private plainWalls: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly facade = facadeTexture();
   private readonly halfDiagonal: number;
+  private visuals: Visuals | null = null;
+  readonly finish: World['finish'];
 
   constructor(private readonly data: BridgeData, startMetres = 0, route = 'loop') {
     const { manifest, graph } = data;
     this.mapHash = manifest.mapHash;
+    this.finish = { base: data.base, hash: manifest.mapHash, tileSize: manifest.tileSize, waterY: manifest.waterY };
     this.graph = graph;
     this.meetingPoint = manifest.meetingPoint;
     this.halfDiagonal = (manifest.tileSize * Math.SQRT2) / 2;
@@ -172,7 +179,7 @@ export class BridgeWorld implements World {
     const s = this.data.manifest.tileSize;
     const group = new THREE.Group();
     group.position.set(tile.x * s, 0, tile.z * s);
-    const loaded: LoadedTile = { group, x: group.position.x + s / 2, z: group.position.z + s / 2, meshes: [], detailed: true };
+    const loaded: LoadedTile = { group, x: group.position.x + s / 2, z: group.position.z + s / 2, meshes: [], detailed: true, key: `${tile.x},${tile.z}` };
     for (const [name, entry] of Object.entries(tile.layers)) {
       if (!isDrawn(name) || !entry.vertices) continue;
       const layer = readLayer(buffer, entry);
@@ -187,7 +194,8 @@ export class BridgeWorld implements World {
       loaded.meshes.push({ mesh, name });
     }
     this.root.add(group);
-    this.tiles.set(`${tile.x},${tile.z}`, loaded);
+    this.tiles.set(loaded.key, loaded);
+    this.dress(loaded);
   }
 
   private drop(tile: TileEntry): void {
@@ -217,7 +225,36 @@ export class BridgeWorld implements World {
     return active;
   }
 
+  useVisuals(visuals: Visuals): void {
+    this.visuals = visuals;
+    for (const t of this.tiles.values()) this.dress(t);
+  }
+
+  private dressFinished(t: LoadedTile, v: Visuals): void {
+    const s = v.surfaces;
+    const look: Record<LayerName, THREE.Material> = {
+      ground: s.ground, park: s.park, road: s.road, deck: s.deck, marking: s.paint, concrete: s.concrete, barrier: s.barrier,
+      water: v.water, bank: s.bank, cable: s.concrete, building: v.facade,
+    };
+    const finished = v.district?.tiles.has(t.key) ?? false;
+    for (const { mesh, name } of t.meshes) {
+      mesh.material = look[name];
+      mesh.receiveShadow = true;
+      mesh.castShadow = name === 'building' || name === 'deck' || name === 'barrier' || name === 'concrete';
+      // The finished area brings its own buildings, shore and bridge towers.
+      mesh.visible = !(finished && (name === 'building' || name === 'cable' || name === 'bank')) && (name !== 'marking' || t.detailed);
+      if (finished && name === 'barrier' && !mesh.userData.trimmed) {
+        mesh.userData.trimmed = true;
+        const p = mesh.geometry.getAttribute('position');
+        const keep: number[] = [];
+        for (let i = 0; i < p.count; i += 3) if (Math.max(p.getY(i), p.getY(i + 1), p.getY(i + 2)) < TOWER_BASE) keep.push(i, i + 1, i + 2);
+        mesh.geometry.setIndex(keep);
+      }
+    }
+  }
+
   private dress(t: LoadedTile): void {
+    if (this.visuals) return this.dressFinished(t, this.visuals);
     for (const { mesh, name } of t.meshes) {
       mesh.material = name === 'building' && !t.detailed ? this.plainWalls : this.materials.get(name)!;
       if (name === 'marking') mesh.visible = t.detailed;

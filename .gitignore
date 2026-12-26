@@ -17,3 +17,4 @@ __pycache__/
 apps/server/.certs/
 apps/server/reports/
 deploy/.env
+tools/assets/.cache/

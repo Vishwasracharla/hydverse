@@ -5,7 +5,7 @@ import { TileStore } from '../src/game/tileStore';
 import { BenchmarkRun } from '../src/game/benchmark';
 import { isSoftwareRenderer } from '../src/game/capabilities';
 import { meetsTarget, percentile, summarize } from '../src/game/frameStats';
-import { LOW_PRESET, STANDARD_BENCH, internalSize, parseUrl } from '../src/game/settings';
+import { PRESETS, STANDARD_BENCH, internalSize, parseUrl } from '../src/game/settings';
 
 vi.stubGlobal('__BUILD_ID__', 'test');
 
@@ -29,17 +29,17 @@ describe('frame statistics', () => {
 
 describe('graphics settings', () => {
   it('never exceeds 1280x720 or pixel ratio 1 on the low preset', () => {
-    expect(internalSize(1920, 1080, 2, LOW_PRESET)).toEqual({ width: 1280, height: 720 });
-    expect(internalSize(1000, 500, 2, LOW_PRESET)).toEqual({ width: 1000, height: 500 });
-    const wide = internalSize(3440, 1440, 1, LOW_PRESET);
+    expect(internalSize(1920, 1080, 2, PRESETS.medium)).toEqual({ width: 1280, height: 720 });
+    expect(internalSize(1000, 500, 2, PRESETS.medium)).toEqual({ width: 1000, height: 500 });
+    const wide = internalSize(3440, 1440, 1, PRESETS.medium);
     expect(wide.width).toBeLessThanOrEqual(1280);
     expect(wide.width / wide.height).toBeCloseTo(3440 / 1440, 1);
   });
   it('applies render scale', () => {
-    expect(internalSize(1920, 1080, 1, { ...LOW_PRESET, renderScale: 0.5 })).toEqual({ width: 640, height: 360 });
+    expect(internalSize(1920, 1080, 1, { ...PRESETS.medium, renderScale: 0.5 })).toEqual({ width: 640, height: 360 });
   });
   it('ignores invalid URL options', () => {
-    expect(parseUrl('?scale=9&duration=-1&warmup=x&distance=5')).toEqual({ settings: LOW_PRESET, scene: 'bridge', startMetres: 0, route: 'loop', vehicle: 'car', join: null, debug: false, autoBench: false, plan: STANDARD_BENCH });
+    expect(parseUrl('?scale=9&duration=-1&warmup=x&distance=5')).toEqual({ settings: PRESETS.medium, scene: 'bridge', startMetres: 0, route: 'loop', vehicle: 'car', join: null, debug: false, autoBench: false, plan: STANDARD_BENCH });
   });
 });
 
@@ -65,7 +65,7 @@ describe('benchmark run', () => {
     return run.finish({
       scene: 'SYNTHETIC-M0', mapHash: null, vehicle: 'car',
       capabilities: { webgl2: true, renderer: 'x', software, browser: 'x', devicePixelRatio: 1 },
-      viewport: { width: 1, height: 1 }, internalResolution: { width: 1, height: 1 }, settings: LOW_PRESET, simulationSecondsDropped: 0,
+      viewport: { width: 1, height: 1 }, internalResolution: { width: 1, height: 1 }, settings: PRESETS.medium, simulationSecondsDropped: 0,
     });
   };
   it('excludes warm-up and passes a fast full run', () => {

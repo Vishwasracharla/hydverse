@@ -37,6 +37,7 @@ export function App() {
   const [world, setWorld] = useState<World | null>(null);
   const [settings, setSettings] = useState(url.settings);
   const [bindings, setBindings] = useState(loadBindings);
+  const [sound, setSound] = useState(true);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [panel, setPanel] = useState<'settings' | 'map' | 'friends' | null>(url.join ? 'friends' : null);
   const [online, setOnline] = useState<OnlineRoom | null>(null);
@@ -75,6 +76,7 @@ export function App() {
       game.current = created;
       created.setBindings(loadBindings());
       created.applySettings(settings);
+      created.setSound(sound);
       created.input.pause(pausedRef.current);
       setWorld(loaded);
       if (url.debug) Object.assign(window, { hydverse: created.debug });
@@ -211,7 +213,7 @@ export function App() {
         {world && panel !== 'map' && <MapCanvas world={world} view={mapView} full={false} ride={online?.state.ride} />}
         <p className="chip speed"><strong data-testid="speed">{(hud?.speedKmh ?? 0).toFixed(0)}</strong> km/h</p>
         <p className="chip keys">
-          {move} move · {keyLabel(bindings.space)} {hud?.mode === 'foot' ? 'jump' : 'handbrake'} · {keyLabel(bindings.recover)} return to road · {keyLabel(bindings.map)} map
+          {move} move · {keyLabel(bindings.space)} {hud?.mode === 'foot' ? 'jump' : 'handbrake'} · {keyLabel(bindings.recover)} return to road · {keyLabel(bindings.map)} map · {keyLabel(bindings.camera)} camera
         </p>
       </div>
       {world?.id === 'hyd-bridge' && (
@@ -241,6 +243,7 @@ export function App() {
           online={online !== null}
           benchSeconds={url.plan.warmupSeconds + url.plan.durationSeconds}
           onSettings={changeSettings} onBindings={changeBindings} onBenchmark={startBenchmark}
+          sound={sound} onSound={(on) => { setSound(on); game.current?.setSound(on); }}
           onReset={() => game.current?.reset()} onClose={() => setPanel((p) => (p === 'settings' ? null : p))}
         />
       )}

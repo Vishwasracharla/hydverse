@@ -1,18 +1,28 @@
+import type { QualityName } from '../visual/quality';
+
+export type TimeOfDay = 'afternoon' | 'sunset' | 'night';
+
 export interface GraphicsSettings {
+  /** Shadows, planting and model detail */
+  quality: QualityName;
+  time: TimeOfDay;
+  /** Lowers the drawing size for a while when frames take too long */
+  adaptive: boolean;
   /** Internal resolution ceiling. */
-  resolution: '1280x720' | '960x540';
+  resolution: '1920x1080' | '1280x720' | '960x540';
   /** 0.5 to 1, applied after the ceiling. */
   renderScale: number;
   /** Metres around the car in which scenery tiles are drawn. */
-  drawDistance: 300 | 600;
-  materials: 'lit' | 'flat';
+  drawDistance: 300 | 600 | 900;
+  /** 'lit' is the realistic look. 'basic' and 'flat' draw plain colours, for tests and machines without a graphics card. */
+  materials: 'lit' | 'basic' | 'flat';
 }
 
-export const LOW_PRESET: GraphicsSettings = {
-  resolution: '1280x720',
-  renderScale: 1,
-  drawDistance: 600,
-  materials: 'lit',
+const COMMON = { time: 'afternoon', adaptive: true, renderScale: 1, materials: 'lit' } as const;
+export const PRESETS: Record<QualityName, GraphicsSettings> = {
+  low: { ...COMMON, quality: 'low', resolution: '960x540', drawDistance: 300 },
+  medium: { ...COMMON, quality: 'medium', resolution: '1280x720', drawDistance: 600 },
+  high: { ...COMMON, quality: 'high', resolution: '1920x1080', drawDistance: 900 },
 };
 
 export interface BenchPlan {
@@ -56,6 +66,8 @@ export function parseUrl(search: string): UrlOptions {
   };
   const scale = Number(q.get('scale') ?? 1);
   const start = Number(q.get('start') ?? 0);
+  const one = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => allowed.find((a) => a === q.get(key)) ?? fallback;
+  const preset = PRESETS[one('quality', ['low', 'medium', 'high'], 'medium')];
   return {
     scene: q.get('scene') === 'synthetic' ? 'synthetic' : 'bridge',
     vehicle: q.get('vehicle') === 'bike' ? 'bike' : 'car',
@@ -64,10 +76,12 @@ export function parseUrl(search: string): UrlOptions {
     route: q.get('route') ?? 'loop',
     startMetres: start >= 0 && start < 100000 ? start : 0,
     settings: {
-      resolution: q.get('resolution') === '960x540' ? '960x540' : '1280x720',
+      ...preset,
+      time: one('time', ['afternoon', 'sunset', 'night'], preset.time),
+      resolution: one('resolution', ['1920x1080', '1280x720', '960x540'], preset.resolution),
       renderScale: scale >= 0.5 && scale <= 1 ? scale : 1,
-      drawDistance: q.get('distance') === '300' ? 300 : 600,
-      materials: q.get('materials') === 'flat' ? 'flat' : 'lit',
+      drawDistance: ([300, 600, 900] as const).find((d) => String(d) === q.get('distance')) ?? preset.drawDistance,
+      materials: one('materials', ['lit', 'basic', 'flat'], 'lit'),
     },
     autoBench: q.has('bench'),
     plan: {

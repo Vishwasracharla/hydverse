@@ -189,6 +189,9 @@ export class SyntheticScene implements World {
     this.meshes.push({ mesh, name });
   }
 
+  readonly finish = null;
+  useVisuals(): void {}
+
   setMaterials(kind: GraphicsSettings['materials']): void {
     const old = this.materials;
     this.materials = new Map();

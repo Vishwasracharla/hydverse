@@ -13,6 +13,9 @@ import {
 } from './models';
 import type { OnlineRoom } from './online';
 import { internalSize, type BenchPlan, type GraphicsSettings } from './settings';
+import { EngineSound } from './sound';
+import { Visuals } from '../visual/visuals';
+import { QUALITY } from '../visual/quality';
 import type { World } from './world';
 
 export interface HudSnapshot extends FrameCost {
@@ -89,14 +92,14 @@ interface Figure {
   tag: THREE.Sprite | null;
   track: Track;
   stride: number;
+  /** Metres the figure stands above the flat ground, on a footpath */
+  lift: number;
 }
 const SHIRTS = ['#5aa9e6', '#e0607e', '#7bc86c', '#b28ae0', '#f4844c', '#4fc1b0'];
 
 /** Owns the animation loop. React receives a snapshot four times a second and never per-frame state. */
 export class Game {
   readonly input: Input;
-  private readonly renderer: THREE.WebGLRenderer;
-  private readonly scene = new THREE.Scene();
   private readonly follow = new FollowCamera();
   private readonly stepper = new FixedStepper();
   private readonly abort = new AbortController();
@@ -105,13 +108,17 @@ export class Game {
   private readonly net: NetSession | null;
   private readonly spawns: { vehicle: Vehicle; at: Spawn }[] = [];
   private readonly player: Player;
-  private readonly actors: { vehicle: Vehicle; model: VehicleModel; track: Track; spin: number }[];
+  private readonly actors: { vehicle: Vehicle; model: VehicleModel; track: Track; spin: number; speed: number; push: number; heading: number; sway: number }[];
+  private readonly sound = new EngineSound();
+  /** Temporary drawing scale chosen by the frame time */
+  private ease = { scale: 1, since: 0 };
   private readonly figures = new Map<string, Figure>();
   private readonly shown = { x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: 'foot' as CameraTarget['mode'] };
   private readonly beacon = createBeacon();
   private bench: BenchmarkRun | null = null;
   private lastFrameMs: number | null = null;
   private lastHudMs = 0;
+  private fixedView: { from: THREE.Vector3; at: THREE.Vector3 } | null = null;
   private recent: number[] = [];
   private internal = { width: 1, height: 1 };
 
@@ -123,10 +130,30 @@ export class Game {
     const { x, z } = online?.start ?? { x: rx, z: rz };
     await world.preload(x, z);
     const sim = await GameSim.create(world.provider, world.roads);
-    return new Game(canvas, world, sim, capabilities, settings, scripted, events, online);
+    const realistic = settings.materials === 'lit' && !capabilities.software && world.finish !== null;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: realistic && QUALITY[settings.quality].smooth, powerPreference: 'high-performance' });
+    const scene = new THREE.Scene();
+    let visuals: Visuals | null = null;
+    let fault: string | null = null;
+    if (realistic) {
+      try {
+        visuals = await Visuals.load(renderer, scene, settings.quality, settings.time, world.finish, settings.drawDistance);
+        world.useVisuals(visuals);
+        if (visuals.library.missing.length) fault = `Some scenery could not load: ${visuals.library.missing.join(', ')}.`;
+        else if (!visuals.district) fault = 'The finished area is missing. Run pnpm map:build.';
+      } catch (error) {
+        console.error('Realistic graphics could not load.', error);
+        fault = 'Realistic graphics could not load, so the game is drawn plainly.';
+      }
+    }
+    return new Game(renderer, scene, visuals, fault, canvas, world, sim, capabilities, settings, scripted, events, online);
   }
 
   private constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly scene: THREE.Scene,
+    private readonly visuals: Visuals | null,
+    private readonly fault: string | null,
     private readonly canvas: HTMLCanvasElement,
     private readonly world: World,
     private readonly sim: GameSim,
@@ -137,12 +164,13 @@ export class Game {
     private readonly events: GameEvents,
     private readonly online: OnlineRoom | null,
   ) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    this.scene.background = new THREE.Color(SKY);
-    this.scene.add(new THREE.HemisphereLight('#e8f3ff', '#8c8465', 2.2));
-    const sun = new THREE.DirectionalLight('#fff1d6', 2);
-    sun.position.set(0.6, 1, 0.4);
-    this.scene.add(sun, world.root, this.beacon);
+    if (!visuals) {
+      this.scene.background = new THREE.Color(SKY);
+      const sun = new THREE.DirectionalLight('#fff1d6', 2);
+      sun.position.set(0.6, 1, 0.4);
+      this.scene.add(new THREE.HemisphereLight('#e8f3ff', '#8c8465', 2.2), sun);
+    }
+    this.scene.add(world.root, this.beacon);
 
     this.driver = new RouteDriver(world.route, true);
     if (online) {
@@ -153,9 +181,9 @@ export class Game {
       this.player = this.addSoloWorld();
     }
     this.actors = sim.vehicles.map((vehicle) => {
-      const model = createVehicleModel(vehicle.kind);
+      const model = visuals?.vehicle(vehicle.kind) ?? createVehicleModel(vehicle.kind);
       this.scene.add(model.root);
-      return { vehicle, model, track: new Track(), spin: 0 };
+      return { vehicle, model, track: new Track(), spin: 0, speed: 0, push: 0, heading: 0, sway: 0 };
     });
 
     this.input = new Input(canvas, {
@@ -165,6 +193,7 @@ export class Game {
         if (online?.isHost) this.input.freeCursor();
         events.onMap();
       },
+      camera: () => this.follow.next(),
       menu: () => events.onMenu(),
       talk: (down) => this.talk(down),
     });
@@ -214,15 +243,30 @@ export class Game {
   }
 
   applySettings(settings: GraphicsSettings): void {
+    const before = this.settings;
     this.settings = settings;
-    this.world.setMaterials(settings.materials);
-    this.scene.fog = new THREE.Fog(SKY, settings.drawDistance * 0.35, settings.drawDistance);
+    this.ease = { scale: 1, since: 0 };
+    const { visuals } = this;
+    if (visuals) {
+      if (visuals.quality !== settings.quality) visuals.setQuality(settings.quality);
+      if (before.time !== settings.time) void visuals.setTime(settings.time, settings.drawDistance).catch(() => {});
+      else visuals.sky.haze(settings.drawDistance);
+    } else {
+      this.world.setMaterials(settings.materials);
+      this.scene.fog = new THREE.Fog(SKY, settings.drawDistance * 0.35, settings.drawDistance);
+    }
     this.resize();
+  }
+
+  setSound(on: boolean): void {
+    this.sound.enabled = on;
   }
 
   startBenchmark(plan: BenchPlan): void {
     if (this.online) return;
     this.reset();
+    this.ease = { scale: 1, since: 0 };
+    this.resize();
     this.bench = new BenchmarkRun(plan);
   }
 
@@ -274,6 +318,10 @@ export class Game {
 
   /** For the streaming test: moves the first vehicle along the route and reports what is held in memory. */
   readonly debug = {
+    /** Holds the camera still for comparison pictures. */
+    look: (from: [number, number, number] | null, at: [number, number, number] = [0, 0, 0]) => {
+      this.fixedView = from && { from: new THREE.Vector3(...from), at: new THREE.Vector3(...at) };
+    },
     drop: () => this.online?.drop(),
     voice: () => this.online?.voice?.probe() ?? null,
     id: () => this.player.id,
@@ -297,9 +345,11 @@ export class Game {
     this.observer.disconnect();
     this.input.dispose();
     this.world.dispose();
-    for (const a of this.actors) disposeModel(a.model.root);
+    this.sound.dispose();
+    for (const a of this.actors) a.model.dispose();
     for (const f of this.figures.values()) this.removeFigure(f);
     disposeModel(this.beacon);
+    this.visuals?.dispose();
     this.sim.dispose();
     this.renderer.dispose();
   }
@@ -307,7 +357,7 @@ export class Game {
   private resize(): void {
     const { clientWidth, clientHeight } = this.canvas;
     if (!clientWidth || !clientHeight) return;
-    const next = internalSize(clientWidth, clientHeight, window.devicePixelRatio, this.settings);
+    const next = internalSize(clientWidth, clientHeight, window.devicePixelRatio, { ...this.settings, renderScale: this.settings.renderScale * this.ease.scale });
     if (next.width === this.internal.width && next.height === this.internal.height) return;
     if (this.bench) this.bench.resized = true;
     this.internal = next;
@@ -363,11 +413,11 @@ export class Game {
       // Wait for the name, which can arrive just after the player does.
       if (!mine && !name) continue;
       const color = mine ? undefined : SHIRTS[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % SHIRTS.length];
-      const model = createAvatar(color);
+      const model = createAvatar(color, !!this.visuals);
       const tag = mine ? null : createNameTag(name!);
       this.scene.add(model.root);
       if (tag) this.scene.add(tag);
-      this.figures.set(id, { player, name: name ?? '', model, tag, track: new Track(), stride: 0 });
+      this.figures.set(id, { player, name: name ?? '', model, tag, track: new Track(), stride: 0, lift: 0 });
     }
   }
 
@@ -388,6 +438,7 @@ export class Game {
       a.spin -= (vehicle.speed * dt) / vehicle.spec.wheelRadius;
       for (const w of model.wheels) w.rotation.x = a.spin;
       for (const f of model.front) f.rotation.y = -vehicle.steer;
+      this.rock(a, dt);
     }
     for (const f of this.figures.values()) this.showFigure(f, alpha, dt);
     const { player, shown } = this;
@@ -405,13 +456,34 @@ export class Game {
     }
   }
 
+  /** Body dive, squat and roll on the springs, worked out from how the vehicle moves. */
+  private rock(a: Game['actors'][number], dt: number): void {
+    const { vehicle, model } = a;
+    if (dt > 0) {
+      const push = THREE.MathUtils.clamp((vehicle.speed - a.speed) / Math.max(dt, 0.008), -9, 7);
+      const q = a.track.shown.q;
+      const heading = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
+      const turning = Math.atan2(Math.sin(heading - a.heading), Math.cos(heading - a.heading)) / dt;
+      const sway = THREE.MathUtils.clamp(turning * vehicle.speed, -8, 8);
+      a.push += (push - a.push) * (1 - Math.exp(-7 * dt));
+      a.sway += (sway - a.sway) * (1 - Math.exp(-6 * dt));
+      a.speed = vehicle.speed;
+      a.heading = heading;
+    }
+    model.chassis.rotation.x = a.push * 0.0042;
+    model.chassis.rotation.z = vehicle.kind === 'car' ? -a.sway * 0.0055 : 0;
+    const mine = this.player.seat?.vehicle === vehicle;
+    const manned = Object.values(vehicle.occupants).some(Boolean);
+    model.light(!!this.visuals?.dark && manned, manned && a.push < -1.6, mine);
+  }
+
   private showFigure(f: Figure, alpha: number, dt: number): void {
     f.track.blend(alpha);
     const { p, q } = f.track.shown;
     const { root } = f.model;
     const seat = f.player.seat;
     f.tag?.material.color.set(this.online?.voice?.speakers.includes(f.player.id) ? '#ffb45e' : '#ffffff');
-    root.visible = !seat || seat.vehicle.kind === 'bike';
+    root.visible = (!seat || seat.vehicle.kind === 'bike') && !(this.follow.inside && f.player === this.player);
     if (seat) {
       const a = this.actors.find((x) => x.vehicle === seat.vehicle)!;
       // Parent to the bike's body, so the rider leans with it.
@@ -425,7 +497,9 @@ export class Game {
     } else {
       if (root.parent !== this.scene) this.scene.add(root);
       f.stride += f.player.speed * dt * 2.6;
-      root.position.set(p.x, p.y - PLAYER_CENTRE, p.z);
+      const step = this.visuals?.district?.rise(p.x, p.y - PLAYER_CENTRE, p.z) ?? 0;
+      f.lift += (step - f.lift) * (1 - Math.exp(-14 * dt));
+      root.position.set(p.x, p.y - PLAYER_CENTRE + f.lift, p.z);
       root.quaternion.copy(q);
       f.model.pose('walk', f.stride, Math.min(0.75, f.player.speed * 0.22));
       f.tag?.position.set(p.x, p.y + 1.15, p.z);
@@ -451,7 +525,15 @@ export class Game {
     if (ride) this.beacon.position.set(ride.x, ride.y, ride.z);
     const v = mine?.body.linvel() ?? { x: 0, z: 0 };
     const activeChunks = this.world.update(shown.x, shown.z, v.x, v.z, this.settings.drawDistance);
-    this.renderer.render(this.scene, this.follow.camera);
+    const { camera } = this.follow;
+    const driven = mine && this.player.seat?.name === 'driver' ? mine : null;
+    this.sound.update(mine?.speed ?? 0, driven && (this.bench || this.input.holds('forward')) ? 1 : 0, mine?.kind ?? null, dt);
+    if (this.fixedView) {
+      this.follow.camera.position.copy(this.fixedView.from);
+      this.follow.camera.lookAt(this.fixedView.at);
+    }
+    this.visuals?.update(camera.position, this.fixedView ? camera.position.x : shown.x, this.fixedView ? 0 : shown.y, this.fixedView ? camera.position.z : shown.z, dt);
+    this.renderer.render(this.scene, camera);
 
     const mainMs = performance.now() - started;
     const { calls: drawCalls, triangles } = this.renderer.info.render;
@@ -459,6 +541,7 @@ export class Game {
     if (deltaMs > 0) {
       this.recent.push(deltaMs);
       if (this.recent.length > WINDOW_FRAMES) this.recent.shift();
+      if (!this.bench) this.adapt(now);
     }
 
     if (this.bench?.frame(now, deltaMs, mainMs, cost)) {
@@ -480,6 +563,18 @@ export class Game {
       this.lastHudMs = now;
       this.report(now, cost);
     }
+  }
+
+  /** Draws fewer pixels while frames take longer than the 30 FPS target, and recovers slowly. */
+  private adapt(now: number): void {
+    if (!this.settings.adaptive || !this.visuals || this.recent.length < 60 || now - this.ease.since < 2500) return;
+    const last = this.recent.slice(-60).sort((a, b) => a - b);
+    const slow = last[45]!;
+    const next = slow > 31 ? Math.max(0.65, this.ease.scale - 0.1) : slow < 18 ? Math.min(1, this.ease.scale + 0.05) : this.ease.scale;
+    this.ease.since = now;
+    if (next === this.ease.scale) return;
+    this.ease.scale = next;
+    this.resize();
   }
 
   private report(now: number, cost: FrameCost): void {
@@ -506,7 +601,7 @@ export class Game {
       prompt,
       notice: this.notice(),
       loading: !sim.ready(shown.x, shown.z),
-      problem: world.problem,
+      problem: world.problem ?? this.fault,
       internal: this.internal,
       bench: this.bench?.progress(now) ?? null,
     });

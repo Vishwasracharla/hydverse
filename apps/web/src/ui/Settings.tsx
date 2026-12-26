@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Capabilities } from '../game/capabilities';
 import type { HudSnapshot } from '../game/game';
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, rebind, type Action, type Bindings } from '../game/input';
-import { LOW_PRESET, type GraphicsSettings } from '../game/settings';
+import { PRESETS, type GraphicsSettings } from '../game/settings';
 
 export function Stat({ label, value }: { label: string; value: string | number | null | undefined }) {
   return <div><dt>{label}</dt><dd>{value ?? '–'}</dd></div>;
@@ -18,6 +18,8 @@ interface Props {
   online: boolean;
   onSettings(next: GraphicsSettings): void;
   onBindings(next: Bindings): void;
+  sound: boolean;
+  onSound(on: boolean): void;
   onBenchmark(): void;
   onReset(): void;
   onClose(): void;
@@ -73,8 +75,25 @@ export function Settings(p: Props) {
         <section>
           <h3>Graphics</h3>
           <label>
+            Quality
+            <select value={settings.quality} onChange={(e) => p.onSettings({ ...PRESETS[e.target.value as GraphicsSettings['quality']], time: settings.time, materials: settings.materials })}>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </label>
+          <label>
+            Time of day
+            <select value={settings.time} onChange={(e) => change({ time: e.target.value as GraphicsSettings['time'] })}>
+              <option value="afternoon">Late afternoon</option>
+              <option value="sunset">Sunset</option>
+              <option value="night">Night</option>
+            </select>
+          </label>
+          <label>
             Max resolution
             <select value={settings.resolution} onChange={(e) => change({ resolution: e.target.value as GraphicsSettings['resolution'] })}>
+              <option value="1920x1080">1920×1080</option>
               <option value="1280x720">1280×720</option>
               <option value="960x540">960×540</option>
             </select>
@@ -85,19 +104,20 @@ export function Settings(p: Props) {
           </label>
           <label>
             Draw distance
-            <select value={settings.drawDistance} onChange={(e) => change({ drawDistance: Number(e.target.value) as 300 | 600 })}>
+            <select value={settings.drawDistance} onChange={(e) => change({ drawDistance: Number(e.target.value) as GraphicsSettings['drawDistance'] })}>
+              <option value="900">900 m</option>
               <option value="600">600 m</option>
               <option value="300">300 m</option>
             </select>
           </label>
           <label>
-            Materials
-            <select value={settings.materials} onChange={(e) => change({ materials: e.target.value as GraphicsSettings['materials'] })}>
-              <option value="lit">Lit</option>
-              <option value="flat">Flat</option>
-            </select>
+            Adjust resolution to stay smooth
+            <input type="checkbox" checked={settings.adaptive} onChange={(e) => change({ adaptive: e.target.checked })} />
           </label>
-          <button type="button" onClick={() => p.onSettings(LOW_PRESET)}>Use low preset</button>
+          <label>
+            Vehicle sound
+            <input type="checkbox" checked={p.sound} onChange={(e) => p.onSound(e.target.checked)} />
+          </label>
           <h3>Performance</h3>
           <dl>
             <Stat label="FPS" value={hud?.fps.toFixed(0)} />

@@ -12,13 +12,14 @@ export const ACTIONS = {
   recover: 'Return to road',
   map: 'Map',
   talk: 'Talk',
+  camera: 'Change camera',
 } as const;
 export type Action = keyof typeof ACTIONS;
 export type Bindings = Record<Action, string>;
 
 export const DEFAULT_BINDINGS: Bindings = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', space: 'Space',
-  interact: 'KeyE', ride: 'KeyF', recover: 'KeyR', map: 'KeyM', talk: 'KeyV',
+  interact: 'KeyE', ride: 'KeyF', recover: 'KeyR', map: 'KeyM', talk: 'KeyV', camera: 'KeyC',
 };
 /** Always work as well as the chosen keys. */
 const ALTERNATES: Record<string, Action> = { ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right', ShiftRight: 'sprint' };
@@ -74,7 +75,7 @@ export class Input {
   private freeing = false;
   private talkKey: string | null = null;
 
-  constructor(canvas: HTMLCanvasElement, on: { look(dx: number, dy: number): void; map(): void; menu(): void; talk(down: boolean): void }) {
+  constructor(canvas: HTMLCanvasElement, on: { look(dx: number, dy: number): void; map(): void; camera(): void; menu(): void; talk(down: boolean): void }) {
     const { signal } = this.abort;
     const clear = () => {
       this.held.clear();
@@ -100,6 +101,7 @@ export class Input {
       this.held.add(e.code);
       if (e.repeat) return;
       if (action === 'map') on.map();
+      else if (action === 'camera') on.camera();
       else if (action === 'talk') {
         this.talkKey = e.code;
         on.talk(true);
@@ -157,6 +159,10 @@ export class Input {
     if (paused && document.pointerLockElement) document.exitPointerLock();
     // Closing a panel puts focus back on its button, where Space would open it again instead of braking.
     if (!paused && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+  }
+
+  holds(action: Action): boolean {
+    return [...this.held].some((c) => this.actionFor(c) === action);
   }
 
   /** Reads one step. Single presses are handed out once. */

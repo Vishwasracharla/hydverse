@@ -1,0 +1,128 @@
+<!doctype html><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+// Turns a tree's leaves into a few hundred cards that show pictures of its own leaf clusters.
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const SIZE = 512;
+const renderer = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+renderer.setClearColor(0, 0);
+renderer.toneMapping = T.NoToneMapping;
+
+const deep = { value: new T.Vector2() };
+function soup(meshes, keep) {
+  const parts = new Map();
+  for (const m of meshes) {
+    const p = m.geometry.attributes.position, uv = m.geometry.attributes.uv, index = m.geometry.index;
+    const out = parts.get(m.material) ?? { p: [], uv: [] };
+    parts.set(m.material, out);
+    const v = new T.Vector3(), count = index?.count ?? p.count;
+    for (let i = 0; i < count; i += 3) {
+      const id = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
+      const q = id.map((k) => v.fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld).toArray());
+      if (keep && !keep((q[0][0] + q[1][0] + q[2][0]) / 3, (q[0][1] + q[1][1] + q[2][1]) / 3, (q[0][2] + q[1][2] + q[2][2]) / 3)) continue;
+      out.p.push(...q.flat());
+      for (const k of id) out.uv.push(uv ? uv.getX(k) : 0, uv ? uv.getY(k) : 0);
+    }
+  }
+  const g = new T.Group();
+  for (const [mat, d] of parts) {
+    if (!d.p.length) continue;
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute('position', new T.Float32BufferAttribute(d.p, 3));
+    geometry.setAttribute('uv', new T.Float32BufferAttribute(d.uv, 2));
+    const m = new T.MeshBasicMaterial({ map: mat.map, color: mat.color, alphaTest: 0.4, side: T.DoubleSide });
+    // Leaves turned away or behind others are darker, which keeps single leaves visible in the picture.
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSeen;').replace('#include <project_vertex>', '#include <project_vertex>\nvSeen = mvPosition.xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSeen; uniform vec2 uDeep;').replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 turned = normalize(cross(dFdx(vSeen), dFdy(vSeen)));
+        float front = clamp((vSeen.z - uDeep.x) / (uDeep.y - uDeep.x), 0.0, 1.0);
+        diffuseColor.rgb *= (0.3 + 0.85 * abs(dot(turned, normalize(vec3(0.35, 0.8, 0.5))))) * mix(0.32, 1.25, front * front) * 1.25;`);
+      s.uniforms.uDeep = deep;
+    };
+    g.add(new T.Mesh(geometry, m));
+  }
+  return g;
+}
+
+function picture(group, centre, radius, direction, size, thick) {
+  deep.value.set(-radius * 3 - thick, -radius * 3 + thick);
+  const camera = new T.OrthographicCamera(-radius, radius, radius, -radius, 0.01, radius * 6);
+  camera.position.copy(centre).addScaledVector(direction, radius * 3);
+  camera.lookAt(centre);
+  const scene = new T.Scene();
+  scene.add(group);
+  renderer.setSize(size, size);
+  renderer.render(scene, camera);
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  return c;
+}
+
+window.bake = async (url, spec) => {
+  const { scene } = await new GLTFLoader().loadAsync(url);
+  scene.updateMatrixWorld(true);
+  const leaf = new RegExp(spec.foliage), twig = spec.twigs && new RegExp(spec.twigs);
+  const leaves = [], wood = [];
+  const pick = spec.pick && new RegExp(spec.pick);
+  let first = null;
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    // Sets of several plants use only the first one.
+    const owner = pick ? (o.parent?.isGroup || o.parent?.type === 'Object3D' ? o.parent.name || o.name : o.name) : '';
+    if (pick) { first ??= owner; if (owner !== first) return; }
+    if (leaf.test(o.material.name)) leaves.push(o);
+    else if (twig?.test(o.material.name)) wood.push(o);
+  });
+  // Centres of leaf triangles, sampled for speed.
+  const all = soup(leaves), centres = [];
+  for (const m of all.children) {
+    const p = m.geometry.attributes.position.array, step = 9 * Math.max(1, Math.floor(p.length / 9 / 60000));
+    for (let i = 0; i < p.length; i += step) centres.push([(p[i] + p[i + 3] + p[i + 6]) / 3, (p[i + 1] + p[i + 4] + p[i + 7]) / 3, (p[i + 2] + p[i + 5] + p[i + 8]) / 3]);
+  }
+  const box = new T.Box3().setFromPoints(centres.map((c) => new T.Vector3(...c)));
+  const span = box.getSize(new T.Vector3());
+  const cell = Math.max(span.x, span.y, span.z) / spec.cells;
+  const cells = new Map();
+  for (const c of centres) {
+    const key = c.map((v) => Math.floor(v / cell)).join();
+    const e = cells.get(key) ?? { n: 0, s: [0, 0, 0] };
+    e.n++;
+    c.forEach((v, i) => (e.s[i] += v));
+    cells.set(key, e);
+  }
+  const list = [...cells.values()].map((e) => ({ n: e.n, c: e.s.map((v) => v / e.n) })).sort((a, b) => b.n - a.n);
+  const most = list[0].n;
+  // Four different clusters fill one atlas.
+  const atlas = document.createElement('canvas');
+  atlas.width = atlas.height = SIZE * 2;
+  const g = atlas.getContext('2d'), reach = cell * 0.78;
+  for (let i = 0; i < 4; i++) {
+    const c = new T.Vector3(...list[Math.min(list.length - 1, Math.floor(i * list.length * 0.08))].c);
+    const d = new T.Vector3(Math.sin(i * 1.7), 0.25, Math.cos(i * 1.7)).normalize();
+    // A thin, ragged slice, so sky shows between the leaves.
+    const near = soup([...leaves, ...wood], (x, y, z) => {
+      const [px, py, pz] = [x - c.x, y - c.y, z - c.z];
+      const deep = px * d.x + py * d.y + pz * d.z, angle = Math.atan2(py, px * d.z - pz * d.x);
+      const edge = reach * (0.78 + 0.13 * Math.sin(angle * 5 + i) + 0.09 * Math.sin(angle * 11 + i * 2));
+      return Math.abs(deep) < reach * spec.slice && Math.hypot(px, py, pz) < edge;
+    });
+    g.drawImage(picture(near, c, reach * 1.04, d, SIZE * 2, reach * spec.slice), (i % 2) * SIZE, (i >> 1) * SIZE, SIZE, SIZE);
+  }
+  // The whole tree, for distant copies.
+  const whole = [];
+  scene.traverse((o) => o.isMesh && (!pick || leaves.includes(o) || wood.includes(o)) && whole.push(o));
+  const everything = soup(whole), full = new T.Box3().setFromObject(everything), size = full.getSize(new T.Vector3());
+  const middle = full.getCenter(new T.Vector3()), far = document.createElement('canvas');
+  far.width = 1024; far.height = 512;
+  const r = Math.max(size.x, size.y, size.z) / 2;
+  [new T.Vector3(0, 0, 1), new T.Vector3(1, 0, 0)].forEach((d, i) => far.getContext('2d').drawImage(picture(everything, middle, r, d, 1024, r * 0.75), i * 512, 0, 512, 512));
+  return {
+    cell, reach: reach * 1.04, box: [box.min.toArray(), box.max.toArray()], full: [full.min.toArray(), full.max.toArray()], far: { middle: middle.toArray(), r },
+    cells: list.filter((e) => e.n > most * 0.04).map((e) => ({ c: e.c, w: Math.min(1, 0.55 + e.n / most) })),
+    atlas: atlas.toDataURL('image/png'), farImage: far.toDataURL('image/png'),
+  };
+};
+window.ready = true;
+</script>

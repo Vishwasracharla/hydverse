@@ -11,7 +11,7 @@ import { IpLimiter } from './limits';
 import { BridgeRoom, playerCount, roomCount, setDraining, stepTimes, type RoomConfig } from './room';
 
 const TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.bin': 'application/octet-stream',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.bin': 'application/octet-stream', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg',
 };
 
 const HEADERS: Record<string, string> = {
@@ -19,7 +19,7 @@ const HEADERS: Record<string, string> = {
   // Invite codes are in the address, so it is never passed on to other sites.
   'referrer-policy': 'no-referrer',
   'permissions-policy': 'microphone=(self), camera=(), geolocation=()',
-  'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 
 /** Serves the built game, so a friend needs one address and one port. */

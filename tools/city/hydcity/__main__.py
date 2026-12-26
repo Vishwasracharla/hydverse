@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .build import compile_map, write
 from .checks import run
+from .dress import dress
 from .source import load
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -23,6 +24,7 @@ def main() -> int:
     ctx = compile_map(elements, config, json.loads((folder / "corrections.json").read_text("utf8")))
     checks = run(ctx)
     manifest = write(ctx, ROOT / "apps/web/public/maps" / args.map, checks)
+    dress(ctx, ROOT / "apps/web/public/maps" / args.map / "dress.json")
     if args.overlay:
         from .overlay import draw
         draw(ctx, ROOT / "artifacts/map/overview.png")

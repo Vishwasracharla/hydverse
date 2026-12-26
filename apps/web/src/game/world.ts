@@ -1,5 +1,6 @@
 import type { RoadGraph, RoadIndex, RoutePoint, TileProvider } from '@hydverse/sim';
 import type * as THREE from 'three';
+import type { Visuals } from '../visual/visuals';
 import type { GraphicsSettings } from './settings';
 
 /** Everything the game loop needs from a scene. */
@@ -23,5 +24,9 @@ export interface World {
   /** Streams and shows tiles around a moving point. Returns how many are drawn. */
   update(x: number, z: number, vx: number, vz: number, distance: number): number;
   setMaterials(kind: GraphicsSettings['materials']): void;
+  /** Files for the hand-finished area, where the scene has one */
+  readonly finish: { base: string; hash: string; tileSize: number; waterY: number } | null;
+  /** Switches to the realistic look. */
+  useVisuals(visuals: Visuals): void;
   dispose(): void;
 }

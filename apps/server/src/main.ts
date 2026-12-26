@@ -33,6 +33,8 @@ const problem = (kind: string, detail: unknown) => console.error(JSON.stringify(
 
 const REPORTS = process.env.REPORTS_DIR || fileURLToPath(new URL('../reports', import.meta.url));
 const server = await startServer({
+  // A separate copy of the game to serve, so work on the source cannot disturb a session
+  web: process.env.WEB_DIR || undefined,
   host: config.host, port: config.port, map: loadServerMap(), build: buildId(), simHash: simHash(), tls, voice,
   maxRooms: config.maxRooms, maxPlayers: config.maxPlayers, inviteMinutes: config.inviteMinutes, joinsPerMinute: config.joinsPerMinute,
   origin: config.publicOrigin, proxied: staging,

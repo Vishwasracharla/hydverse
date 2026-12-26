@@ -27,6 +27,10 @@ pnpm dev                 # open http://localhost:5173, for one player or several
 
 Click the game to look around with the mouse. Without a built map the game opens a labelled synthetic test scene, also available at `/?scene=synthetic`. Add `?route=hitec` to begin on the HITEC City loop, `?route=financial` to begin on the Gachibowli and Financial District loop, `?start=330` to begin part-way round the loop, in metres, or `?vehicle=bike` to begin on the motorbike.
 
+## Look
+
+The area around the bridge is finished in detail. Settings has three quality levels and three times of day. `?quality=low` and `?time=night` do the same from the address. [VISUAL_OVERHAUL.md](VISUAL_OVERHAUL.md) lists what is real, estimated and missing. `pnpm assets:build` rebuilds the models and textures.
+
 ## Play with friends
 
 ```sh
