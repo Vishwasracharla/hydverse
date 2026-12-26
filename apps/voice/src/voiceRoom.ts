@@ -312,7 +312,7 @@ export class VoiceRoom {
     for (const l of this.members.values()) {
       const peers = [...l.links].filter(([id, link]) => link.open && this.members.get(id)?.talking).map(([id]) => id);
       const styles = peers.map((id) => this.hearing.style(id));
-      const text = `${peers.join()} ${styles.join()}`;
+      const text = peers.map((id, i) => `${id} ${styles[i]}`).join();
       if (text === l.toldTalking) continue;
       l.toldTalking = text;
       l.send({ op: 'talking', peers, styles });

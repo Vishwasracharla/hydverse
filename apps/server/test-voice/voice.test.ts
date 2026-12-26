@@ -143,7 +143,7 @@ it('sends speech only to people nearby, and stops when they leave, block or disc
     await expect.poll(async () => (await inspect(b, a))!.paused, { interval: 5, timeout: 3000 }).toBe(false);
     await wait(20 + i * 3);
     const moved = performance.now();
-    stand(b, room, 26);
+    stand(b, room, 21);
     while (!(await inspect(b, a))!.paused) await wait(1);
     stops.push(performance.now() - moved);
   }
@@ -157,6 +157,25 @@ it('sends speech only to people nearby, and stops when they leave, block or disc
   stops.sort((x, y) => x - y);
   console.log(JSON.stringify({ stopMsMedian: stops[10], stopMsWorst: stops.at(-1), mediaServerWorst: room.voice!.slowestStopMs, near, far, heard }));
   expect(stops.at(-1)!).toBeLessThan(100);
+
+  // The speaker's voice level decides how far it carries. A sends real audio throughout.
+  const level = async (text: RegExp) => {
+    for (let i = 0; i < 3 && !(await a.page.getByRole('button', { name: text }).count()); i++) { await a.page.keyboard.press('KeyB'); await wait(300); }
+    await a.page.getByRole('button', { name: text }).waitFor();
+  };
+  await level(/^Shout/);
+  stand(b, room, 34);
+  await expect.poll(async () => (await sentDuring(b, a, 400)).packets, { timeout: 5000 }).toBeGreaterThan(3);
+  stand(b, room, 41);
+  await wait(250);
+  expect((await sentDuring(b, a, 700)).packets).toBe(0);
+  await level(/^Whisper/);
+  stand(b, room, 6);
+  await wait(250);
+  expect((await sentDuring(b, a, 700)).packets).toBe(0);
+  stand(b, room, 2);
+  await expect.poll(async () => (await sentDuring(b, a, 400)).packets, { timeout: 5000 }).toBeGreaterThan(3);
+  await level(/^Normal/);
 
   // Coming back works, and so does blocking someone at close range.
   stand(b, room, 10);
