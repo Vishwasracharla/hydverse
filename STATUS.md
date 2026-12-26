@@ -1,6 +1,6 @@
 # HYDverse build record
 
-M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but not deployed. The map now reaches HITEC City (M6, stage 1). You can drive a car or motorbike and walk in the real Durgam Cheruvu bridge corridor, alone or with friends in a private room, and talk to people nearby.
+M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but not deployed. The map now covers HITEC City, Gachibowli and the Financial District (M6, stages 1 and 2). You can drive a car or motorbike and walk there and across the Durgam Cheruvu bridge, alone or with friends in a private room, and talk to people nearby.
 
 | Milestone | Status | Evidence needed |
 |---|---|---|
@@ -10,7 +10,7 @@ M0 to M4 are built and measured on the owner's laptop. M5 is ready to deploy but
 | M3 Multiplayer | Automated checks pass on 2026-12-26 with separate browsers on one laptop. Two-device test pending | Session 4 below |
 | M4 Voice | Automated checks pass on 2026-12-26 with a test tone on one laptop. Headphone test between two people and networks pending | Session 5 below |
 | M5 Pilot | Deployment rehearsed and load measured on one laptop on 2026-12-26. Nothing is online. Hosting approval and five pairs pending | Session 6 below |
-| M6 City | Stage 1, HITEC City, passes automated checks on 2026-12-26. Recognition test pending. Later areas in COVERAGE.md | Session 7 below |
+| M6 City | Stage 1, HITEC City, and stage 2, Gachibowli and the Financial District, pass automated checks on 2026-12-26. Recognition test pending. Later areas in COVERAGE.md | Sessions 7 and 8 below |
 
 ## Next action
 
@@ -318,3 +318,37 @@ Memory was 281 to 293 MB. Nobody was disconnected.
 - The Docker rehearsal was not repeated with this map.
 
 **Next exact task:** extend west and south to Gachibowli and the Financial District, which also completes the Bio-Diversity approaches.
+
+## Session 8: 2026-12-26, M6 stage 2, Gachibowli and the Financial District
+
+**Changed:** tools/city (maps made of several blocks, faster build, two new road checks), maps/hyd-bridge (larger pinned extract, ten new road profiles, landmark names, six new routes), packages/sim (walls at every map edge, faster road lookup), apps/web (landmarks on the big map, road-end signs face the driver), apps/server (map edges).
+
+**Map:** 480 tiles, 622,391 triangles, 30.1 MB, 15,556 buildings, hash 66cd05a11a86. All build checks pass. A second build from a fresh download gave the same map. The build took 1 min 22 s including the download.
+
+**Commands and results**
+
+| Command | Result |
+|---|---|
+| pnpm typecheck | Pass |
+| pnpm test | 116 tests: sim 48, server 30, protocol 18, web 15, voice 5 |
+| pnpm map:test | 13 passed |
+| pnpm test:laps | Pass, including one 13.8 km Gachibowli and Financial District lap in the car |
+| pnpm test:e2e | 19 passed, after the change below |
+| pnpm test:voice | 2 passed |
+| pnpm bench --route=financial --start=8500 | Pass: median 59.9 FPS, p95 16.8 ms, slowest 19.1 ms, no hitches, 98 draw calls, 81,325 triangles |
+
+**Server load:** 20 players in 3 rooms: step p95 0.63 ms, 11.8% of one core, at most 373 MB, nobody disconnected.
+
+**Fixed:** side streets met Road 52 at steps of up to 3.5 m. This had been there since M1. A new check fails the build if joined roads differ in height.
+
+**Browser test change:** the group ride test failed twice on a 5 s limit when two test files shared the processor and the friend's page dropped to 3 FPS in software rendering. It passed twice alone, and a separate timing showed the ride arriving in about 0.5 s. The limit for all browser checks is now 15 s.
+
+**Limitations and unresolved tests**
+
+- Nobody who knows the area has checked it. All flyover heights are estimates. Press reports confirm the order at Gachibowli Junction: Gachibowli, Shilpa Layout, then PJR on top.
+- The upper Bio-Diversity flyover, the southbound PJR flyover and the northbound ring road have no legal way in from inside the map.
+- The loop uses the Gachibowli and PJR flyovers. The Shilpa Layout flyover, ring road links and Babukhan bridges are tested by separate drives.
+- Two hours of continuous driving, Firefox and low-end laptops are untested.
+- The Docker rehearsal was not repeated with this map.
+
+**Next exact task:** decide how Tank Bund joins the map, after the two-device test. It is about 9 km east of the bridge, so either build the roads between or make it a separate map.

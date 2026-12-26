@@ -1,6 +1,6 @@
 # HYDverse
 
-A browser multiplayer driving game set in Hyderabad. The current build lets you and up to seven friends drive cars and motorbikes, or walk, from the Durgam Cheruvu Cable Bridge through Madhapur and Mindspace to HITEC City and Cyber Towers, compiled from OpenStreetMap. [COVERAGE.md](COVERAGE.md) lists what is built. Road layout is real. Heights, road widths and building facades are estimates. See PLAN.md for the roadmap and STATUS.md for measured results.
+A browser multiplayer driving game set in Hyderabad. The current build lets you and up to seven friends drive cars and motorbikes, or walk, from the Durgam Cheruvu Cable Bridge through Madhapur and Mindspace to HITEC City and Cyber Towers, and west to Gachibowli and the Financial District, compiled from OpenStreetMap. [COVERAGE.md](COVERAGE.md) lists what is built. Road layout is real. Heights, road widths and building facades are estimates. See PLAN.md for the roadmap and STATUS.md for measured results.
 
 ## Run it
 
@@ -25,7 +25,7 @@ pnpm dev                 # open http://localhost:5173, for one player or several
 | V | Hold to talk, in a room | Same |
 | Esc | Settings, key changes and graphics | Same |
 
-Click the game to look around with the mouse. Without a built map the game opens a labelled synthetic test scene, also available at `/?scene=synthetic`. Add `?route=hitec` to begin on the HITEC City loop, `?start=330` to begin part-way round the loop, in metres, or `?vehicle=bike` to begin on the motorbike.
+Click the game to look around with the mouse. Without a built map the game opens a labelled synthetic test scene, also available at `/?scene=synthetic`. Add `?route=hitec` to begin on the HITEC City loop, `?route=financial` to begin on the Gachibowli and Financial District loop, `?start=330` to begin part-way round the loop, in metres, or `?vehicle=bike` to begin on the motorbike.
 
 ## Play with friends
 
@@ -77,7 +77,7 @@ To test a release as it would run online, run `deploy/build.sh`, then `pnpm rehe
 
 ## Map
 
-The first build downloads about 10 MB and takes about a minute and a half. GitHub also builds and tests the map on every pull request.
+The first build downloads about 20 MB and takes about a minute and a half. GitHub also builds and tests the map on every pull request.
 
 `maps/hyd-bridge/source.json` pins the extract, boundary and checksum. `corrections.json` holds every hand-authored height, keyed by OpenStreetMap way ID. `pnpm map:build --overlay` also draws top-down pictures in artifacts/map. The build fails if a route, clearance, grade or seam check fails.
 
