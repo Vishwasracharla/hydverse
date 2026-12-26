@@ -10,7 +10,7 @@ export function loadMap() {
   const s = manifest.tileSize;
   const xs = manifest.tiles.map((t) => t.x);
   const zs = manifest.tiles.map((t) => t.z);
-  const relief = new Relief(manifest.terrain!, new Int16Array(new Uint8Array(readFileSync(new URL(manifest.terrain!.file, dir))).buffer));
+  const relief = new Relief(manifest.terrain!, new Uint8Array(readFileSync(new URL(manifest.terrain!.file, dir))).buffer);
   const provider: TileProvider & { ground(x: number, z: number): number } = {
     ground: (x, z) => relief.height(x, z),
     tileSize: s,

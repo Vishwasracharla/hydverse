@@ -18,8 +18,11 @@ export interface ReliefEntry {
 
 /** Ground height anywhere on the map. Each grid cell is two flat triangles, exactly as the map compiler cuts the ground. */
 export class Relief {
-  constructor(private readonly at: ReliefEntry, private readonly heights: Int16Array) {
-    if (heights.length !== at.cols * at.rows) throw new Error('The ground height file does not match the map. Run pnpm map:build again.');
+  private readonly heights: Int16Array;
+
+  constructor(private readonly at: ReliefEntry, file: ArrayBuffer) {
+    if (file.byteLength !== at.cols * at.rows * 2) throw new Error(`Map file ${at.file} is incomplete. Reload the page, or run pnpm map:build again.`);
+    this.heights = new Int16Array(file);
   }
 
   height(x: number, z: number): number {

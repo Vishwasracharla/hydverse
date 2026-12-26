@@ -393,8 +393,33 @@ Memory was 281 to 293 MB. Nobody was disconnected.
 | pnpm test:voice | 2 pass |
 | Benchmark, corridor | Medium, standard length: median 60 FPS, slowest 150 ms, same as before |
 
-**Unexplained:** in later short benchmark runs a single freeze of about 10 seconds appeared, in all four runs of the previous version and in two of four High runs of this one. Other game windows were open in Chrome. The cause is not known.
+**Unexplained:** in later short benchmark runs a single freeze of about 10 seconds appeared, in all four runs of the previous version and in two of four High runs of this one. Other game windows were open in Chrome. Solved in session 11.
 
 **Limits:** flat ground and generated facades. Narrowed widths are estimates from building positions. Before and after pictures are in artifacts/visual/patch-before and patch-after, which are not in the repository.
 
 **Next exact task:** find the cause of the freeze, then ground slopes.
+
+## Session 11: 2026-12-26, the freeze and real ground heights
+
+**Freeze, cause and fix:** the first frame made the browser compile about 70 graphics programs one after another, which stopped the page for 8.3 s. A benchmark could start in the middle of it. The game now prepares all of them behind the loading screen, and the headlight no longer adds a light during play. The longest stop while driving at High fell from 8.3 s to about 0.15 s. `node scripts/stalls.mjs` in apps/web repeats the measurement.
+
+**Ground:** GEDTM30 heights (30 m, bare ground) on a 16 m grid, adjusted so roads can be driven and lakes are level. Roads, kerbs, buildings, trees, bridges, metro, physics and the server all read the same surface. Nine lake levels come from Copernicus GLO-30.
+
+| Check | Result |
+|---|---|
+| Map build | All checks pass, hash 0e77c9d7d655, 1,612,977 triangles (785,711 before) |
+| Ground against its source | 1.53 m root mean square, 3.1 m at the 95th percentile, 17 m at most beside cuttings |
+| Main road slopes | 1.6% median, 6.6% at the 99th percentile, 11.6% steepest |
+| Buildings | None floating or buried. 629 stand on slopes with more than 2 m of fall |
+| pnpm map:test | 20 pass |
+| Unit tests | simulation 55, protocol 18, web 16, voice 5, server 30 pass, including every lap and test drive |
+| pnpm test:e2e | 18 of 19 in each of two full runs. The first found a real fault, a technical message for a damaged height file, now fixed. The second timed out in the group ride test while large files were being copied, and it passed alone |
+| pnpm test:voice | 2 pass |
+| Server load, 20 players | 25% of one core (18% on the earlier flat map), 432 MB, nobody dropped |
+| Benchmark, corridor | medium: median 60 FPS, p95 17 ms, slowest 67 ms (standard length). low: median 60 FPS, p95 17 ms, slowest 50 ms. high: median 60 FPS, p95 33 ms, slowest 83 ms (30 s runs) |
+
+**Changed in the tests:** the allowed distance from the lane in simulated laps went from 2.5 m to 2.6 m. One corner measured 2.491 m on the flat map and 2.502 m on the slopes.
+
+**Limits:** small banks, walls and steps are finer than the data. Deck heights are estimates. Not checked by a person who knows the area.
+
+**Next exact task:** see OVERNIGHT_PLAN.md on `feature/overnight-realism-v2`.

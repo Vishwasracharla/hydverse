@@ -21,7 +21,7 @@ export function loadServerMap(dir = MAP_DIR): ServerMap {
   if (manifest.format !== MAP_FORMAT) throw new Error('The map was built by a different version. Run pnpm map:build again.');
   const s = manifest.tileSize;
   const t = manifest.terrain;
-  const relief = t && new Relief(t, new Int16Array(new Uint8Array(readFileSync(new URL(t.file, dir))).buffer));
+  const relief = t && new Relief(t, new Uint8Array(readFileSync(new URL(t.file, dir))).buffer);
   const tiles = new Map(manifest.tiles.map((t) => {
     const buffer = new Uint8Array(readFileSync(new URL(t.file, dir))).buffer;
     const solids = Object.fromEntries(SOLID_LAYERS.filter((l) => t.layers[l]).map((l) => [l, readLayer(buffer, t.layers[l]!).positions]));

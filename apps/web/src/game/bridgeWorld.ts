@@ -37,7 +37,7 @@ export async function loadBridge(base = `${import.meta.env.BASE_URL}maps/hyd-bri
   if (!response.ok) throw new Error(`Map file graph.json is missing (${response.status}).`);
   if (heights && !heights.ok) throw new Error(`Map file ${terrain!.file} is missing (${heights.status}).`);
   const graph = (await response.json()) as RoadGraph;
-  return { base, manifest, graph, relief: heights && new Relief(terrain!, new Int16Array(await heights.arrayBuffer())) };
+  return { base, manifest, graph, relief: heights && new Relief(terrain!, await heights.arrayBuffer()) };
 }
 
 /** One floor of a generic facade. The bottom-left corner is plain wall, which roofs sample. */
