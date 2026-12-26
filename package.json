@@ -10,6 +10,7 @@
   "scripts": {
     "setup:local": "pnpm install --frozen-lockfile && pnpm --filter @hydverse/web exec playwright install --only-shell chromium",
     "map:build": "uv run --project tools/city python -m hydcity",
+    "map:edit": "node tools/editor/server.mjs",
     "map:test": "uv run --project tools/city pytest -q tools/city/tests",
     "dev": "pnpm --parallel --filter @hydverse/web --filter @hydverse/server dev",
     "play": "pnpm build && pnpm --filter @hydverse/server start",
