@@ -21,11 +21,18 @@ pnpm dev                 # open http://localhost:5173, for one player or several
 | E | Drive the nearest vehicle | Get out when stopped |
 | F | Ride as passenger | |
 | R | Return to safe ground | Return to the last road position |
-| M | Map | Map |
+| M | Map, and a click on a road sets your destination | Same |
+| C | Change the view | Same |
+| P | Photo mode: fly the camera, save a picture | Same |
+| G | Hide or show the display | Same |
+| H | Show all keys | Same |
+| F3 | Developer panel: frame rate, frame times, memory, streaming | Same |
 | V | Hold to talk, in a room | Same |
 | Esc | Settings, key changes and graphics | Same |
 
-Click the game to look around with the mouse. Without a built map the game opens a labelled synthetic test scene, also available at `/?scene=synthetic`. Add `?route=corridor` to begin at Cyber Towers on the Raidurg corridor, `?route=hitec` to begin on the HITEC City loop, `?route=financial` to begin on the Gachibowli and Financial District loop, `?start=330` to begin part-way round the loop, in metres, or `?vehicle=bike` to begin on the motorbike.
+**Places** starts you at the cable bridge, Inorbit Mall, Cyber Towers, Raidurg Metro, Gachibowli, the Financial District or Jubilee Hills Road 45.
+
+Click the game to look around with the mouse. Without a built map the game opens a labelled synthetic test scene, also available at `/?scene=synthetic`. Add `?route=corridor` to begin at Cyber Towers on the Raidurg corridor, `?route=hitec` to begin on the HITEC City loop, `?route=financial` to begin on the Gachibowli and Financial District loop, `?start=330` to begin part-way round the loop, in metres, `?vehicle=bike` to begin on the motorbike, or `?debug` to open the developer panel. Graphics choices are remembered, unless the address names one.
 
 ## Look
 
