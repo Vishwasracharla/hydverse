@@ -239,7 +239,7 @@ export class District {
     const trim = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }));
     this.shared = {
       surfaces, models, sign, lamp, relief,
-      by: { footpath: surfaces.paving, kerb: surfaces.kerb, hedge: surfaces.hedge, paint: surfaces.paint, shore: surfaces.bank, wall: surfaces.plaster, trim, fine: trim, lattice: trim, glass, sign, cable, glow, bridgeTrim: surfaces.metal },
+      by: { footpath: surfaces.paving, kerb: surfaces.kerb, hedge: surfaces.hedge, paint: surfaces.paint, wear: surfaces.wear, shore: surfaces.bank, wall: surfaces.plaster, trim, fine: trim, lattice: trim, glass, sign, cable, glow, bridgeTrim: surfaces.metal },
     };
     this.grass = own(new Grass(this.lawns, quality.grass, relief));
     this.root.add(this.grass.mesh);

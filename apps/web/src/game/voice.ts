@@ -1,4 +1,4 @@
-import { voiceGain, type TransportOffer, type VoiceMessage, type VoiceRequest, type VoiceStart } from '@hydverse/protocol';
+import { VOICE_STYLES, voiceGain, type VoiceStyle, type TransportOffer, type VoiceMessage, type VoiceRequest, type VoiceStart } from '@hydverse/protocol';
 import type { types } from 'mediasoup-client';
 
 export interface Spot { x: number; y: number; z: number }
@@ -26,6 +26,8 @@ export class Voice {
   mic: MicState = 'off';
   /** Hold a key to talk, or stay open and use the key to mute */
   mode: 'push' | 'open' = localStorage.getItem(MODE_KEY) === 'open' ? 'open' : 'push';
+  /** How far your voice carries */
+  style: VoiceStyle = 'normal';
   talking = false;
   /** People talking within earshot */
   speakers: readonly string[] = [];
@@ -37,6 +39,7 @@ export class Voice {
   private recvSide: types.Transport | null = null;
   private producer: types.Producer | null = null;
   private track: MediaStreamTrack | null = null;
+  private readonly styles = new Map<string, VoiceStyle>();
   private readonly peers = new Map<string, Peer>();
   private readonly replies = new Map<number, { resolve(data: unknown): void; reject(e: Error): void }>();
   private readonly context = new AudioContext({ latencyHint: 'interactive' });
@@ -88,6 +91,7 @@ export class Voice {
         this.ask({ op: 'produce', rtpParameters }).then((id) => done({ id: String(id) }), fail);
       });
       await this.ask({ op: 'caps', rtpCapabilities: device.recvRtpCapabilities });
+      this.send({ op: 'style', style: this.style }); // A reloaded page starts at normal again.
       if (round !== this.round) return;
       this.set({ state: 'ready' });
       if (this.track) await this.produce(this.track);
@@ -154,6 +158,15 @@ export class Voice {
     this.mode = mode;
     localStorage.setItem(MODE_KEY, mode);
     this.talk(mode === 'open');
+  }
+
+  /** Whisper, normal or shout. The server applies the distance. */
+  setStyle(style: VoiceStyle): void {
+    this.send({ op: 'style', style });
+    this.set({ style });
+  }
+  nextStyle(): void {
+    this.setStyle(VOICE_STYLES[(VOICE_STYLES.indexOf(this.style) + 1) % VOICE_STYLES.length]!);
   }
 
   /** The talk key. Released automatically when the window loses focus or a menu opens. */
@@ -223,6 +236,7 @@ export class Voice {
     } else if (m.op === 'gone') {
       this.removePeer(m.peer);
     } else if (m.op === 'talking') {
+      m.peers.forEach((id, i) => this.styles.set(id, m.styles[i] ?? 'normal'));
       this.set({ speakers: m.peers });
     } else {
       this.stopMedia();
@@ -269,7 +283,7 @@ export class Voice {
       const at = places.get(id);
       const [dx, dy, dz] = at ? [at.x - me.x, at.y - me.y, at.z - me.z] : [0, 0, 0];
       const d = Math.hypot(dx, dy, dz);
-      peer.gain.gain.setTargetAtTime(at ? voiceGain(d) : 0, now, 0.04);
+      peer.gain.gain.setTargetAtTime(at ? voiceGain(d, this.styles.get(id)) : 0, now, 0.04);
       const [sin, cos] = [Math.sin(cameraYaw), Math.cos(cameraYaw)];
       const right = dx * cos + dz * sin;
       const ahead = dx * sin - dz * cos;
@@ -333,7 +347,7 @@ export class Voice {
     });
   }
 
-  private set(patch: Partial<Pick<Voice, 'state' | 'mic' | 'talking' | 'speakers'>>): void {
+  private set(patch: Partial<Pick<Voice, 'state' | 'mic' | 'talking' | 'speakers' | 'style'>>): void {
     Object.assign(this, patch);
     this.onChange();
   }

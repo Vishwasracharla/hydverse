@@ -55,7 +55,7 @@ The person who opened the room is the host. The host can click the map (M) to se
 
 Choose **Turn on microphone**, then hold V to talk. **Room** has an always-on mode, and mute, block and report for each person.
 
-- Voices are full at 3 m, fade with distance, and are cut at 25 m. The server stops sending the audio, so turning up the volume does not help.
+- Voices fade with distance and are cut at 20 m, at 3 m for a whisper and at 40 m for a shout. The server stops sending the audio, so turning up the volume does not help.
 - Blocking works both ways and at once. It lasts while you are both in the room. Someone who leaves and joins again is a new person to the server.
 - Nothing is recorded. Reports hold the time, room code, two names and a reason, in `apps/server/reports` on the computer running the game.
 - Microphones need a secure page, so `pnpm play:lan` uses HTTPS and needs `openssl`. Without it, or without the voice program, driving still works.

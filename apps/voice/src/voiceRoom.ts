@@ -1,4 +1,4 @@
-import { REPORT_REASONS, type TransportOffer, type VoiceMessage, type VoiceStart } from '@hydverse/protocol';
+import { REPORT_REASONS, VOICE_STYLES, type TransportOffer, type VoiceMessage, type VoiceStart, type VoiceStyle } from '@hydverse/protocol';
 import type { Consumer, Producer, Router, RtpCapabilities, WebRtcServer, WebRtcTransport } from 'mediasoup/types';
 import { Hearing, type Place } from './hearing';
 
@@ -163,6 +163,11 @@ export class VoiceRoom {
       case 'talk':
         await this.talk(m, r.on === true);
         return undefined;
+      case 'style':
+        if (!VOICE_STYLES.includes(r.style as VoiceStyle)) throw new Error('Unknown style');
+        this.hearing.setStyle(m.id, r.style as VoiceStyle);
+        this.tellTalking();
+        return undefined;
       case 'ready': {
         const link = m.links.get(String(r.peer));
         if (!link?.consumer) return undefined;
@@ -306,10 +311,11 @@ export class VoiceRoom {
   private tellTalking(): void {
     for (const l of this.members.values()) {
       const peers = [...l.links].filter(([id, link]) => link.open && this.members.get(id)?.talking).map(([id]) => id);
-      const text = peers.join();
+      const styles = peers.map((id) => this.hearing.style(id));
+      const text = `${peers.join()} ${styles.join()}`;
       if (text === l.toldTalking) continue;
       l.toldTalking = text;
-      l.send({ op: 'talking', peers });
+      l.send({ op: 'talking', peers, styles });
     }
   }
 }

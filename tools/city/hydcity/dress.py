@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 from shapely import prepare, unary_union
-from shapely.geometry import LineString, Point, box
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.strtree import STRtree
 
@@ -45,6 +45,82 @@ def flat(tris: np.ndarray) -> list[int]:
 def ribbon(line, half: float):
     """Strip along a line."""
     return line.buffer(half, cap_style="flat", join_style="mitre", mitre_limit=2)
+
+
+def wear(ground, streets, low, zone, terrain, crossings, seed: str) -> dict:
+    """Repairs, tar seams and tyre marks, as thin dark or pale shapes. Generated, not surveyed."""
+    dark, tar, shapes = [], [], random.Random(f"wear {seed}")
+    for e in ground:
+        line = LineString(e.points)
+        if line.length < 14 or not line.intersects(zone):
+            continue
+        busy = e in streets
+        s = shapes.uniform(4, 30)
+        while s < line.length - 6:
+            p, q = (np.array(line.interpolate(v).coords[0]) for v in (s, s + 0.5))
+            d = (q - p) / max(1e-6, np.linalg.norm(q - p))
+            r = np.array([-d[1], d[0]])
+            roll, off = shapes.random(), shapes.uniform(-1, 1) * max(0.3, e.width / 2 - 1.8)
+            if not zone.contains(Point(*p)) or low.distance(Point(*p)) < 7:
+                pass
+            elif roll < 0.42:  # A patch of newer tarmac with a sealed edge
+                w, l = shapes.uniform(0.5, 1.3), shapes.uniform(0.8, 3.4)
+                c = p + r * off
+                box = Polygon([c - r * w - d * l, c + r * w - d * l, c + r * w + d * l, c - r * w + d * l])
+                dark.append(box)
+                tar.append(box.buffer(0.05, join_style="mitre").difference(box.buffer(-0.02)))
+            elif roll < 0.82:  # A sealed crack that wanders along or across the lane
+                along = shapes.random() < 0.6
+                n, c, pts = shapes.randint(4, 8), p + r * off * 0.6, []
+                for k in range(n):
+                    side = shapes.uniform(-0.3, 0.3)
+                    pts.append(c + (d * k * 1.1 + r * side if along else r * (k - n / 2) * min(1.0, e.width / n * 0.8) + d * side))
+                tar.append(LineString(pts).buffer(0.035, cap_style="flat"))
+            elif busy:  # A trench cut straight across for a pipe
+                tar.append(LineString([p - r * (e.width / 2 - 0.4), p + r * (e.width / 2 - 0.4)]).buffer(shapes.uniform(0.18, 0.4), cap_style="flat"))
+            s += shapes.uniform(12, 40) if busy else shapes.uniform(9, 30)
+    for e, p, d in crossings:  # Braking marks before the stop line
+        r = np.array([-d[1], d[0]])
+        for k in range(shapes.randint(1, 3)):
+            off, l, bend = shapes.uniform(-1, 1) * max(0.3, e.width / 2 - 1.6), shapes.uniform(3, 9), shapes.uniform(-0.3, 0.3)
+            for side in (-0.75, 0.75):
+                a = p + d * 4 + r * (off + side)
+                dark.append(LineString([a, a + d * l / 2 + r * bend * 0.3, a + d * l + r * bend]).buffer(0.09, cap_style="flat"))
+    p, c = [], []
+    for tone, all_ in enumerate((dark, tar)):
+        tris = terrain.drape([g for s in all_ for g in polygons(s.intersection(zone))], 0.022 + tone * 0.004)
+        p.append(tris)
+        c += [3 + tone] * len(tris)
+    return {"p": flat(np.concatenate(p)), "c": c}
+
+
+ARROW = {
+    "through": [[(-0.07, 0), (0.07, 0), (0.07, 3), (0.28, 3), (0, 4.4), (-0.28, 3), (-0.07, 3)]],
+    "left": [[(-0.07, 0), (0.07, 0), (0.07, 2.6), (-0.45, 3.3), (-0.45, 3.8), (-1.0, 3.0), (-0.45, 2.3), (-0.45, 2.8), (-0.07, 2.3)]],
+}
+ARROW["right"] = [[(-x, y) for x, y in ARROW["left"][0]]]
+
+
+def arrows(streets, low, zone) -> list:
+    """Turn arrows, only on the lanes where the source records them."""
+    out = []
+    for e in streets:
+        lanes = [l.split(";") for l in e.tags.get("turn:lanes", "").split("|")] if e.oneway else []
+        line = LineString(e.points)
+        if not any(set(l) & {"through", "left", "right", "slight_left", "slight_right"} for l in lanes) or line.length < 30:
+            continue
+        s = line.length - 24
+        p, q = (np.array(line.interpolate(v).coords[0]) for v in (s, s + 0.5))
+        d = (q - p) / max(1e-6, np.linalg.norm(q - p))
+        r = np.array([-d[1], d[0]])
+        for k, lane in enumerate(lanes):  # Listed from the left.
+            c = p + r * (-e.width / 2 + e.width * (k + 0.5) / len(lanes))
+            if not zone.contains(Point(*c)) or low.distance(Point(*c)) < 2:
+                continue
+            for turn in lane:
+                for ring in ARROW.get(turn.replace("slight_", ""), []):
+                    out.append(Polygon([c + r * x + d * y for x, y in ring]).buffer(0))
+    return out
 
 
 def heading(rail: list, p: dict) -> list[float]:
@@ -170,7 +246,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> dict:
     for e in ground:
         at[e.a].append((e, e.points))
         at[e.b].append((e, e.points[::-1]))
-    zebra, crossings = [], []
+    zebra, crossings, stops = arrows(streets, low, zone), [], []
 
     def stripes(e, p, d, stop: bool):
         r = np.array([-d[1], d[0]])
@@ -178,6 +254,7 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> dict:
         for k in np.arange(-e.width / 2 + 0.6, e.width / 2 - 0.4, 1.0):
             zebra.append(ribbon(LineString([p + r * k - d * 1.5, p + r * k + d * 1.5]), 0.25))
         if stop:
+            stops.append((e, p, d))
             zebra.append(ribbon(LineString([p + d * 3.2 - r * (e.width / 2 - 0.5), p + d * 3.2 + r * (e.width / 2 - 0.5)]), 0.16))
 
     # Crossings the source records come first. The rest are placed before junctions and are estimates.
@@ -208,6 +285,8 @@ def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> dict:
                 continue  # A wide mouth, not a plain street.
             stripes(e, p, d, True)
     meshes["paint"] = {"p": flat(np.concatenate([terrain.drape(white, 0.035), terrain.drape(zebra, 0.045)]))}
+
+    meshes["wear"] = wear(ground, streets, low, zone, terrain, stops, f"{zone.bounds[0]:.0f},{zone.bounds[1]:.0f}")
 
     # The lake bed slopes down from the shore instead of dropping as a wall.
     shore = []

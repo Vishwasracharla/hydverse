@@ -1,4 +1,4 @@
-import { VOICE_EXIT, voiceGain } from '@hydverse/protocol';
+import { VOICE_RANGE, VOICE_STYLES, voiceGain } from '@hydverse/protocol';
 import { describe, expect, it } from 'vitest';
 import { Hearing, type Place } from '../src';
 
@@ -6,12 +6,16 @@ const at = (x: number, y = 0): Place => ({ x, y, z: 0 });
 const places = (all: Record<string, Place>) => new Map(Object.entries(all));
 
 describe('loudness', () => {
-  it('is full to 3 m, silent from 25 m and only falls in between', () => {
-    expect(voiceGain(0)).toBe(1);
-    expect(voiceGain(3)).toBe(1);
-    expect(voiceGain(VOICE_EXIT)).toBe(0);
-    expect(voiceGain(400)).toBe(0);
-    for (let d = 3; d < 25; d += 0.5) expect(voiceGain(d + 0.5)).toBeLessThan(voiceGain(d));
+  it('whispers to 3 m, talks to 20 m and shouts to 40 m', () => {
+    expect(VOICE_RANGE).toEqual({ whisper: 3, normal: 20, shout: 40 });
+  });
+  it.each(VOICE_STYLES)('%s is full close by, silent at its range and only falls in between', (style) => {
+    const range = VOICE_RANGE[style];
+    expect(voiceGain(0, style)).toBe(1);
+    expect(voiceGain(range * 0.15, style)).toBe(1);
+    expect(voiceGain(range, style)).toBe(0);
+    expect(voiceGain(400, style)).toBe(0);
+    for (let d = 0.15; d < 0.99; d += 0.05) expect(voiceGain(range * (d + 0.05), style)).toBeLessThan(voiceGain(range * d, style));
   });
 });
 
@@ -22,17 +26,31 @@ describe('who can hear whom', () => {
     return { h, changes };
   };
 
-  it('starts at 23 m and stops at 25 m', () => {
+  it('follows the speaker, not the listener, when someone whispers or shouts', () => {
+    const { h } = setup();
+    h.update(places({ a: at(0), b: at(10) }));
+    h.setStyle('a', 'whisper');
+    expect([h.allowed('b', 'a'), h.allowed('a', 'b')]).toEqual([false, true]);
+    h.update(places({ a: at(0), b: at(2.5) }));
+    expect(h.allowed('b', 'a')).toBe(true);
+    h.setStyle('a', 'shout');
+    h.update(places({ a: at(0), b: at(36) }));
+    expect([h.allowed('b', 'a'), h.allowed('a', 'b')]).toEqual([true, false]);
+    h.update(places({ a: at(0), b: at(40) }));
+    expect(h.allowed('b', 'a')).toBe(false);
+  });
+
+  it('starts just inside 20 m and stops at 20 m', () => {
     const { h, changes } = setup();
-    h.update(places({ a: at(0), b: at(23.1) }));
+    h.update(places({ a: at(0), b: at(18.6) }));
     expect(h.allowed('b', 'a')).toBe(false);
-    h.update(places({ a: at(0), b: at(23) }));
+    h.update(places({ a: at(0), b: at(18.3) }));
     expect(h.allowed('b', 'a')).toBe(true);
-    h.update(places({ a: at(0), b: at(24.9) }));
+    h.update(places({ a: at(0), b: at(19.9) }));
     expect(h.allowed('b', 'a')).toBe(true);
-    h.update(places({ a: at(0), b: at(25) }));
+    h.update(places({ a: at(0), b: at(20) }));
     expect(h.allowed('b', 'a')).toBe(false);
-    h.update(places({ a: at(0), b: at(24) }));
+    h.update(places({ a: at(0), b: at(19) }));
     expect(h.allowed('b', 'a')).toBe(false);
     expect(changes).toEqual(['a+b', 'b+a', 'a-b', 'b-a']);
   });

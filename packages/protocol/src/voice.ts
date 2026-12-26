@@ -1,13 +1,16 @@
-/** Distances in metres between two avatars. */
-export const VOICE_FULL = 3;
-/** A listener starts hearing someone here... */
-export const VOICE_ENTER = 23;
-/** ...and the server stops sending their voice here. The gap stops flickering at the edge. */
-export const VOICE_EXIT = 25;
+/** How loudly someone talks: the distance in metres at which the server stops sending their voice. */
+export const VOICE_RANGE = { whisper: 3, normal: 20, shout: 40 } as const;
+export type VoiceStyle = keyof typeof VOICE_RANGE;
+export const VOICE_STYLES = Object.keys(VOICE_RANGE) as VoiceStyle[];
+/** A listener starts hearing at this share of the range. The gap stops flickering at the edge. */
+export const VOICE_ENTER = 0.92;
+/** Full loudness up to this share of the range */
+const FULL = 0.15;
 
-/** Loudness from 1 at 3 m to 0 at 25 m. */
-export function voiceGain(distance: number): number {
-  const t = Math.min(1, Math.max(0, (distance - VOICE_FULL) / (VOICE_EXIT - VOICE_FULL)));
+/** Loudness from 1 close by to 0 at the edge of the speaker's range. */
+export function voiceGain(distance: number, style: VoiceStyle = 'normal'): number {
+  const range = VOICE_RANGE[style];
+  const t = Math.min(1, Math.max(0, (distance / range - FULL) / (1 - FULL)));
   return 1 - t * t * (3 - 2 * t);
 }
 
@@ -24,6 +27,7 @@ export type VoiceRequest =
   | { op: 'produce'; rtpParameters: unknown }
   | { op: 'micOff' }
   | { op: 'talk'; on: boolean }
+  | { op: 'style'; style: VoiceStyle }
   /** The browser is ready to play this person */
   | { op: 'ready'; peer: string }
   | { op: 'mute'; peer: string; on: boolean }
@@ -42,8 +46,8 @@ export type VoiceMessage =
   | { op: 'reply'; n: number; ok: boolean; data?: unknown }
   | { op: 'consumer'; peer: string; id: string; producerId: string; rtpParameters: unknown }
   | { op: 'gone'; peer: string }
-  /** Everyone this listener can hear talking now */
-  | { op: 'talking'; peers: string[] }
+  /** Everyone this listener can hear talking now, and how loudly each one talks */
+  | { op: 'talking'; peers: string[]; styles: VoiceStyle[] }
   | { op: 'off' };
 
 export interface VoiceStart {

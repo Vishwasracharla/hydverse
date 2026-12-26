@@ -1,4 +1,4 @@
-import { VOICE_ENTER, VOICE_EXIT } from '@hydverse/protocol';
+import { VOICE_ENTER, VOICE_RANGE, type VoiceStyle } from '@hydverse/protocol';
 
 export interface Place { x: number; y: number; z: number }
 
@@ -9,6 +9,8 @@ export class Hearing {
   private readonly muted = new Map<string, Set<string>>();
   /** Works in both directions */
   private readonly blocked = new Map<string, Set<string>>();
+  /** People who whisper or shout. Everyone else talks normally. */
+  private readonly styles = new Map<string, VoiceStyle>();
   private places: ReadonlyMap<string, Place> = new Map();
 
   constructor(private readonly onChange: (listener: string, speaker: string, allowed: boolean) => void) {}
@@ -20,11 +22,11 @@ export class Hearing {
   update(places: ReadonlyMap<string, Place>): void {
     this.places = places;
     for (const [listener, speakers] of this.heard) {
-      for (const speaker of [...speakers]) if (!this.should(listener, speaker, VOICE_EXIT)) this.set(listener, speaker, false);
+      for (const speaker of [...speakers]) if (!this.should(listener, speaker, 1)) this.set(listener, speaker, false);
     }
     for (const listener of places.keys()) {
       for (const speaker of places.keys()) {
-        if (!this.allowed(listener, speaker) && this.should(listener, speaker, VOICE_ENTER, true)) this.set(listener, speaker, true);
+        if (!this.allowed(listener, speaker) && this.should(listener, speaker, VOICE_ENTER)) this.set(listener, speaker, true);
       }
     }
   }
@@ -37,8 +39,17 @@ export class Hearing {
     this.mark(this.blocked, by, other, on);
   }
 
+  style(speaker: string): VoiceStyle {
+    return this.styles.get(speaker) ?? 'normal';
+  }
+  setStyle(speaker: string, style: VoiceStyle): void {
+    this.styles.set(speaker, style);
+    this.update(this.places);
+  }
+
   /** Forgets someone who left for good. */
   forget(id: string): void {
+    this.styles.delete(id);
     for (const choices of [this.muted, this.blocked]) {
       choices.delete(id);
       for (const set of choices.values()) set.delete(id);
@@ -54,15 +65,15 @@ export class Hearing {
     this.update(this.places);
   }
 
-  private should(listener: string, speaker: string, range: number, inclusive = false): boolean {
+  private should(listener: string, speaker: string, share: number): boolean {
     if (listener === speaker) return false;
     const a = this.places.get(listener);
     const b = this.places.get(speaker);
     if (!a || !b) return false;
     if (this.muted.get(listener)?.has(speaker) || this.blocked.get(listener)?.has(speaker) || this.blocked.get(speaker)?.has(listener)) return false;
     const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-    // A broken position gives NaN, which fails both comparisons.
-    return inclusive ? d <= range : d < range;
+    // A broken position gives NaN, which fails the comparison.
+    return d < VOICE_RANGE[this.style(speaker)] * share;
   }
 
   private set(listener: string, speaker: string, on: boolean): void {

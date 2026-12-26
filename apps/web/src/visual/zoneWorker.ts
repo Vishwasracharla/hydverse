@@ -27,7 +27,7 @@ function soup(d: { p: number[]; c?: number[] }): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(d.p, (v) => v / 100), 3));
   g.computeVertexNormals();
   if (d.c) {
-    const tones = [rgb('#b5aea1'), rgb('#e0b437'), rgb('#24221f')];
+    const tones = [rgb('#b5aea1'), rgb('#e0b437'), rgb('#24221f'), rgb('#1c1c1e'), rgb('#0b0b0c')];
     const c = new Float32Array(d.c.length * 9);
     d.c.forEach((t, i) => { for (let k = 0; k < 3; k++) c.set(tones[t]!, i * 9 + k * 3); });
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
@@ -42,6 +42,7 @@ async function build({ url, tileSize, waterY, from, side, inspect }: ZoneRequest
   const meshes: ZoneMesh[] = [];
   const put = (surface: Surface, g: THREE.BufferGeometry, x = 0, z = 0) => meshes.push({ surface, geometry: pack(g), x, z });
   for (const k of ['footpath', 'kerb', 'paint'] as const) if (data.meshes[k].p.length) put(k, soup(data.meshes[k]));
+  if (data.meshes.wear?.p.length) put('wear', soup(data.meshes.wear));
   if (data.meshes.shore.p.length) {
     const shore = soup(data.meshes.shore);
     shore.deleteAttribute('normal');

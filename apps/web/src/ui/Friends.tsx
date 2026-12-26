@@ -98,7 +98,7 @@ function VoicePanel({ voice, talkKey }: { voice: Voice; talkKey: string }) {
       {voice.state === 'failed' && (
         <p role="alert">Voice could not connect. A firewall may be blocking port 2568. <button type="button" onClick={() => void voice.start()}>Try again</button></p>
       )}
-      <p className="detail">Only people within 25 m can hear you, and voices fade with distance. Nothing is recorded.</p>
+      <p className="detail">People within 20 m can hear you, 3 m when you whisper and 40 m when you shout. Voices fade with distance. Nothing is recorded.</p>
     </>
   );
 }

@@ -121,7 +121,7 @@ export function surface(o: SurfaceOptions): THREE.MeshStandardMaterial {
 }
 
 export type SurfaceName =
-  | 'ground' | 'park' | 'road' | 'deck' | 'concrete' | 'barrier' | 'bank' | 'paving' | 'kerb' | 'plaster' | 'granite' | 'paint' | 'metal' | 'hedge';
+  | 'ground' | 'park' | 'road' | 'deck' | 'concrete' | 'barrier' | 'bank' | 'paving' | 'kerb' | 'plaster' | 'granite' | 'paint' | 'metal' | 'hedge' | 'wear';
 
 /** The materials shared by the whole city. */
 export async function citySurfaces(library: Library): Promise<Record<SurfaceName, THREE.MeshStandardMaterial>> {
@@ -144,6 +144,7 @@ export async function citySurfaces(library: Library): Promise<Record<SurfaceName
     granite: surface({ ...of(granite), metres: 2.6, tint: '#cfc2b4', roughness: 0.6 }),
     // Paint wears through with the road under it.
     paint: surface({ colour: asphalt![0], metres: 2.1, tint: '#ffffff', roughness: 0.7, material: { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, emissive: '#fff', emissiveIntensity: 0.05 } }),
+    wear: surface({ colour: asphalt![0], metres: 1.6, tint: '#ffffff', roughness: 0.8, vertexColors: true, material: { transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 } }),
     hedge: surface({ ...of(grass), metres: 0.7, vertexColors: true, bumps: 1.6, tint: [1.25, 1.35, 1.2], roughness: 1 }),
     metal: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.45, metalness: 0.55 }),
   };
