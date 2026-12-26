@@ -1,6 +1,6 @@
 # HYDverse build record
 
-M0 to M3 are built and measured on the owner's laptop. You can drive a car or motorbike and walk in the real Durgam Cheruvu bridge corridor, alone or with friends in a private room. Voice does not exist yet.
+M0 to M4 are built and measured on the owner's laptop. You can drive a car or motorbike and walk in the real Durgam Cheruvu bridge corridor, alone or with friends in a private room, and talk to people nearby.
 
 | Milestone | Status | Evidence needed |
 |---|---|---|
@@ -8,15 +8,15 @@ M0 to M3 are built and measured on the owner's laptop. You can drive a car or mo
 | M1 Geography | Automated checks pass on 2026-12-26. Human recognition test pending | Session 2 below |
 | M2 Driving | Simulated laps, browser tests and FPS pass on 2026-12-26. Human playtest pending | Session 3 below |
 | M3 Multiplayer | Automated checks pass on 2026-12-26 with separate browsers on one laptop. Two-device test pending | Session 4 below |
-| M4 Voice | Pending | Three clients, blocked listener and revocation timing |
+| M4 Voice | Automated checks pass on 2026-12-26 with a test tone on one laptop. Headphone test between two people and networks pending | Session 5 below |
 | M5 Pilot | Pending | Private tests, deployment and measured capacity |
 | M6 City | Pending | District coverage and regression evidence |
 
 ## Next action
 
-1. Owner: run `pnpm play:lan` and join from a second device. Drive together, then swap seats (M3 gate).
+1. Owner: run `pnpm play:lan`, join from a second device with headphones, talk, drive apart and meet again (M3 and M4 gates).
 2. Owner: comment on the handling and confirm the place is recognizable (M1 and M2 gates).
-3. M4: proximity voice.
+3. Owner: decide on hosting. Friends on other networks need a public HTTPS server and a TURN relay, which M5 covers.
 
 ## Session entry template
 
@@ -198,3 +198,47 @@ Replays: artifacts/replay (local, ignored by git).
 - An unexpected server error would close every room, because rooms share one process. Rooms do not survive a restart.
 - Players do not collide with each other or get hit by vehicles.
 - No encryption or public hosting. That needs the owner's approval.
+
+## Session 5: 2026-12-26, M4
+
+**Changed:** apps/voice (hearing rules, mediasoup rooms), apps/server (voice messages, local HTTPS certificate, reports), packages/protocol (distances, loudness, messages), apps/web (microphone, talk key, spatial playback, mute, block and report).
+
+**How it is enforced:** each room has its own media router. Each listener has a separate stream per speaker, created silent. It opens only while server positions put the pair in range and nobody has muted or blocked. The rules run on every 60 Hz step and at once on a block or mute. No message asks to hear someone.
+
+**Commands and results**
+
+| Command | Result |
+|---|---|
+| pnpm typecheck | Pass |
+| pnpm test | 89 passed |
+| pnpm test:voice | 2 passed: four browsers, a test tone and the real media server |
+| pnpm test:laps, pnpm map:test | Pass |
+| pnpm test:e2e | 15 passed. An earlier run had one failure: a key pressed as a panel closed was dropped. Fixed |
+| pnpm bench | Pass, single player, second attempt |
+
+**Media evidence, one laptop**
+
+| Situation | Audio sent by the server |
+|---|---|
+| Speaker 5 m away | 50 packets, 3,150 bytes in 1 s |
+| Same listener moved to 26 m, speaker still talking | 0 packets, 0 bytes in 1.5 s |
+| Another player 40 m away | No stream created |
+| Player in another room at the same coordinates | No stream created |
+| Forged requests from 40 m away | Refused, no stream created |
+| Blocked or window unfocused at close range | 0 packets in 0.7 s |
+
+**Time to stop:** from moving out of range to the media server confirming, 20 tries: median 10 ms, worst 32 ms. Audio already on its way can still arrive. If positions stop updating, voice stopped after 545 and 594 ms in two runs.
+
+**Also tested:** returning into range, dropping nearby and reconnecting far away, microphone refused, always-on mode with driver and passenger, and the media program stopping while the game carries on. HTTPS with the local certificate was checked on this laptop only.
+
+**Benchmark:** same machine, window and preset as session 1. Build de43a27, car, single player: median 59.9 FPS, p95 16.7 ms, slowest 22.8 ms, no hitches over 100 ms. The first attempt ran at 60 FPS at first and never finished. The cause was not found. A covered window would do this.
+
+**Limitations and unresolved tests**
+
+- No person has listened. Loudness, direction, echo and noise need a headphone test.
+- Different networks, packet loss and restrictive firewalls are untested. There is no TURN relay. TCP on port 2568 is offered as a fallback.
+- Media access is tied to the game connection instead of a separate credential, and ends when that connection does.
+- If the whole game server froze without crashing, the media program would keep the last decision until it recovered.
+- A block ends when either person leaves the room, because there are no accounts.
+- Buildings do not muffle voices. Firefox and Safari are untested.
+- The refused microphone was imitated, because headless Chromium cannot show the question.
