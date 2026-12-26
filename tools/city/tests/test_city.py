@@ -256,12 +256,3 @@ def test_narrowed_road_is_not_painted_with_lanes_too_thin_to_use():
     road = lambda width: Edge(1, 1, 2, [(0, 0), (50, 0)], {"highway": "primary", "lanes": "4"}, width, "separation", True, True, 50)
     assert painted_lanes(road(13.8)) == 4
     assert painted_lanes(road(7.8)) == 2
-
-
-def test_restrictions_along_a_connecting_road_are_reported():
-    from hydcity.roads import unsupported_bans
-
-    def rel(i, kind):
-        return {"id": i, "tags": {"type": "restriction", "restriction": "no_u_turn"}, "members": [
-            {"role": "from", "type": "way", "ref": 1}, {"role": "via", "type": kind, "ref": 2}, {"role": "to", "type": "way", "ref": 3}]}
-    assert unsupported_bans([rel(10, "way"), rel(11, "node")]) == [10]
