@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import sys
 from pathlib import Path
@@ -21,13 +22,17 @@ def main() -> int:
     args = parser.parse_args()
     folder = ROOT / "maps" / args.map
     elements, config = load(folder, folder / ".cache" / "extract.json", accept_new=args.accept_source)
-    ctx = compile_map(elements, config, json.loads((folder / "corrections.json").read_text("utf8")))
+    extra = folder / "buildings.json.gz"
+    merged = json.loads(gzip.decompress(extra.read_bytes())) if extra.exists() else None
+    marks = folder / "landmarks.json"
+    ctx = compile_map(elements, config, json.loads((folder / "corrections.json").read_text("utf8")), merged)
     checks = run(ctx)
     manifest = write(ctx, ROOT / "apps/web/public/maps" / args.map, checks)
-    dress(ctx, ROOT / "apps/web/public/maps" / args.map / "dress.json")
+    dress(ctx, ROOT / "apps/web/public/maps" / args.map, json.loads(marks.read_text("utf8")) if marks.exists() else {"landmarks": []})
     if args.overlay:
         from .overlay import draw
         draw(ctx, ROOT / "artifacts/map/overview.png")
+        draw(ctx, ROOT / "artifacts/map/corridor.png", (-1536, -2304, -700, -900))
         draw(ctx, ROOT / "artifacts/map/bridge-west.png", (-520, -330, 640, 330))
         draw(ctx, ROOT / "artifacts/map/bridge-east.png", (1400, 300, 2048, 900))
         draw(ctx, ROOT / "artifacts/map/gachibowli.png", (-3400, -1450, -1850, 0))

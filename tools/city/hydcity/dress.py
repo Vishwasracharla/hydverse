@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+import multiprocessing
 import random
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -14,7 +15,7 @@ import numpy as np
 from shapely import prepare, unary_union
 from shapely.geometry import LineString, Point, box
 from shapely.geometry.polygon import orient
-from shapely.ops import linemerge
+from shapely.strtree import STRtree
 
 from .mesh import fill, polygons
 from .roads import MAJOR
@@ -81,20 +82,40 @@ def kind_of(tags: dict, area: float, height: float, seeded: random.Random) -> tu
     return ("office" if roll < 0.4 else "campus" if roll < 0.6 and area > 2500 else "shopping" if roll < 0.75 else "apartment"), False
 
 
-def dress(ctx: dict, out: Path) -> None:
-    config = ctx["config"]
-    if "detailTiles" not in config:
-        return
-    t, s = config["detailTiles"], config["tileSize"]
+def dress(ctx: dict, folder: Path, registry: dict) -> None:
+    """One file per finished zone, so the game loads only the zones near the player."""
+    zones = [{**t, "file": f"dress-{t['id']}.json"} for t in ctx["config"].get("detailZones", [])]
+    marks = {m["building"]: m for m in registry["landmarks"] if m.get("building")}
+    # Each zone is independent, so they are built side by side in copies of this process.
+    jobs = [multiprocessing.get_context("fork").Process(target=dress_zone, args=(ctx, t, folder / t["file"], marks)) for t in zones]
+    for j in jobs:
+        j.start()
+    for j in jobs:
+        j.join()
+    if any(j.exitcode for j in jobs):
+        raise RuntimeError("Street detail failed for a zone.")
+    (folder / "dress.json").write_text(json.dumps({"zones": zones, "landmarks": registry["landmarks"]}, separators=(",", ":"), ensure_ascii=False), "utf8")
+
+
+def dress_zone(ctx: dict, t: dict, out: Path, marks: dict) -> None:
+    s = ctx["config"]["tileSize"]
     zone = box(t["minX"] * s, t["minZ"] * s, (t["maxX"] + 1) * s, (t["maxZ"] + 1) * s)
     around = zone.buffer(30, join_style="mitre")
     near = lambda g: g.intersection(around)
-    seeded = random.Random("dress")
+    seeded = random.Random("dress" if t["id"] == "bridge" else t["id"])
+    mapped = {k: [p for p in (ctx["proj"].local(lon, lat) for _, lon, lat in v) if zone.contains(Point(*p))] for k, v in ctx["points"].items()}
+    mapped = defaultdict(list, mapped)
     edges = [e for e in ctx["edges"] if around.intersects(LineString(e.points))]
     ground = [e for e in edges if e.way not in ctx["elevated"]]
     roads = near(ctx["ground_roads"])
     lake, decks, low = near(ctx["lake"]), near(ctx["decks"]), near(ctx["low_decks"])
     houses = [f for f in ctx["footprints"] if zone.contains(f[2].representative_point())]
+    # A mapped station outline is used where there is one. The other halls are estimates along the track.
+    halls = []
+    for h in ctx["metro"]["halls"] if ctx["metro"] else []:
+        if zone.contains(Point(h["x"], h["z"])):
+            found = next((b for b in ctx["stations"] if b[2].distance(Point(h["x"], h["z"])) < 40), None)
+            halls.append({**h, "id": found[0] if found else None, "shape": found[2] if found else h["hall"]})
     built = unary_union([f[2] for f in houses]) if houses else box(0, 0, 0, 0)
 
     strip = lambda e, extra: LineString(e.points).buffer(e.width / 2 + extra, cap_style="flat", join_style="round", quad_segs=4)
@@ -112,8 +133,14 @@ def dress(ctx: dict, out: Path) -> None:
         for ring in (p.exterior, *p.interiors):
             n = max(3, round(ring.length))
             pts = np.array([ring.interpolate(i / n, normalized=True).coords[0] for i in range(n + 1)])
-            for i in range(n):
-                a, b = pts[i], pts[i + 1]
+            i = 0
+            while i < n:
+                # One-metre pieces beside streets, for the paint. Longer ones where the edge is straight and plain.
+                j = i + 1
+                if roads.distance(Point(*pts[i])) > 0.9:
+                    while j < min(n, i + 6) and LineString([pts[i], pts[j + 1 if j < n else j]]).distance(Point(*pts[j])) < 0.03:
+                        j += 1
+                a, b, i = pts[i], pts[j], j
                 d = (b - a) / max(1e-6, np.linalg.norm(b - a))
                 inward = np.array([-d[1], d[0]])
                 mid = (a + b) / 2 - inward * 0.3
@@ -123,7 +150,7 @@ def dress(ctx: dict, out: Path) -> None:
                 v = lambda q, y: [q[0], y, q[1]]
                 # Outer face, top, and a low inner face
                 kerb += [[v(A, 0), v(A, h), v(B, h)], [v(A, 0), v(B, h), v(B, 0)], [v(A, h), v(D, h), v(C, h)], [v(A, h), v(C, h), v(B, h)]]
-                colour += [(1 + i % 2) if paint else 0] * 4
+                colour += [(1 + j % 2) if paint else 0] * 4
     meshes["kerb"] = {"p": flat(np.array(kerb)), "c": colour}
 
     # Solid edge lines, broken where side roads join because the roads are merged first.
@@ -135,6 +162,26 @@ def dress(ctx: dict, out: Path) -> None:
         at[e.a].append((e, e.points))
         at[e.b].append((e, e.points[::-1]))
     zebra, crossings = [], []
+
+    def stripes(e, p, d, stop: bool):
+        r = np.array([-d[1], d[0]])
+        crossings.append(Point(*p))
+        for k in np.arange(-e.width / 2 + 0.6, e.width / 2 - 0.4, 1.0):
+            zebra.append(ribbon(LineString([p + r * k - d * 1.5, p + r * k + d * 1.5]), 0.25, 0.04))
+        if stop:
+            zebra.append(ribbon(LineString([p + d * 3.2 - r * (e.width / 2 - 0.5), p + d * 3.2 + r * (e.width / 2 - 0.5)]), 0.16, 0.04))
+
+    # Crossings the source records come first. The rest are placed before junctions and are estimates.
+    for x, z in mapped["crossing"]:
+        here = Point(x, z)
+        for e in ground:
+            line = LineString(e.points)
+            if e.width >= 5 and line.length > 1 and line.distance(here) < 1:
+                v = min(max(line.project(here), 0.0), line.length - 0.5)
+                p, q = (np.array(line.interpolate(w).coords[0]) for w in (v, v + 0.5))
+                stripes(e, p, (q - p) / max(1e-6, np.linalg.norm(q - p)), False)
+                break
+    drawn = len(crossings)
     for node, ends in sorted(at.items(), key=lambda k: str(k[0])):
         if len(ends) < 3:
             continue
@@ -150,13 +197,8 @@ def dress(ctx: dict, out: Path) -> None:
             clear = LineString([p - r * (e.width / 2 + 1.5), p + r * (e.width / 2 + 1.5)])
             if clear.intersection(roads).length > e.width + 1.6:
                 continue  # A wide mouth, not a plain street.
-            crossings.append(here)
-            for k in np.arange(-e.width / 2 + 0.6, e.width / 2 - 0.4, 1.0):
-                bar = LineString([p + r * k - d * 1.5, p + r * k + d * 1.5])
-                zebra.append(ribbon(bar, 0.25, 0.04))
-            stop = LineString([p + d * 3.2 - r * (e.width / 2 - 0.5), p + d * 3.2 + r * (e.width / 2 - 0.5)])
-            zebra.append(ribbon(stop, 0.16, 0.04))
-    meshes["paint"] = {"p": flat(np.concatenate(white + zebra))}
+            stripes(e, p, d, True)
+    meshes["paint"] = {"p": flat(np.concatenate([np.zeros((0, 3, 3)), *white, *zebra]))}
 
     # The lake bed slopes down from the shore instead of dropping as a wall.
     shore, steps = [], [(0, 0.0), (1.2, -0.7), (3.4, -2.6), (6.5, -4.9), (10, -7.2)]
@@ -170,13 +212,13 @@ def dress(ctx: dict, out: Path) -> None:
                 bump = 0.35 * math.sin(v[0] * 0.7) * math.cos(v[2] * 0.6) if d0 + k > 0.2 else 0
                 v[1] = y0 + (y1 - y0) * k + bump
         shore.append(tris)
-    meshes["shore"] = {"p": flat(np.concatenate(shore))}
+    meshes["shore"] = {"p": flat(np.concatenate([np.zeros((0, 3, 3)), *shore]))}
 
     props: dict[str, list] = defaultdict(list)
     put = lambda kind, x, z, turn=0.0, scale=1.0, y=0.0: props[kind].append([round(x, 2), round(y, 2), round(z, 2), round(turn, 3), round(scale, 3)])
     soil = zone.difference(unary_union([roads.buffer(0.2), path, lake, low.buffer(0.5), built.buffer(0.6)]))
     # Where grass may grow. Only used to place it, never drawn.
-    meshes["grass"] = {"p": flat(fill(soil.buffer(-0.35), 0))}
+    meshes["grass"] = {"p": flat(fill(soil.buffer(-0.5, quad_segs=1).simplify(0.35), 0))}
     under = decks.buffer(1)
     tall_ok = soil.difference(unary_union([roads.buffer(3), under.buffer(3.5), built.buffer(3)]))
     bush_ok = soil.difference(unary_union([roads.buffer(0.8), built.buffer(0.5)]))
@@ -195,7 +237,16 @@ def dress(ctx: dict, out: Path) -> None:
         put(kind, x, z, seeded.uniform(0, 6.28), seeded.uniform(0.8, 1.35))
         return True
 
+    for x, z in mapped["tree"]:
+        tree(x, z, 2.5)
     lamps: list[Point] = []
+    for x, z in mapped["lamp"]:
+        near_street = min(streets, key=lambda e: LineString(e.points).distance(Point(x, z)), default=None)
+        if near_street is not None and not roads.contains(Point(x, z)):
+            q = LineString(near_street.points)
+            q = q.interpolate(q.project(Point(x, z)))
+            lamps.append(Point(x, z))
+            put("lamp", x, z, math.atan2(q.x - x, q.y - z), 1, KERB if path.contains(Point(x, z)) else 0)
     for e in streets:
         line = LineString(e.points)
         for side in (-1, 1):
@@ -221,6 +272,32 @@ def dress(ctx: dict, out: Path) -> None:
     # Street furniture on the footpath, facing the road
     spots: list[Point] = [*lamps, *crossings]
     every = {"busstop": (170, 1), "foodcart": (110, 1), "utilitybox": (90, 1), "trashcan": (70, 1), "sign": (75, 1), "billboard": (190, 0)}
+    if mapped["busstop"]:
+        every.pop("busstop")  # The source records where they stand.
+    for x, z in mapped["busstop"]:
+        street = min(streets, key=lambda e: LineString(e.points).distance(Point(x, z)), default=None)
+        if street is None or LineString(street.points).distance(Point(x, z)) > 25:
+            continue
+        line = LineString(street.points)
+        v = min(max(line.project(Point(x, z)), 0.0), line.length - 0.5)
+        p, q = (np.array(line.interpolate(w).coords[0]) for w in (v, v + 0.5))
+        d = (q - p) / max(1e-6, np.linalg.norm(q - p))
+        sides = [np.array([d[1], -d[0]])] + ([] if street.oneway else [np.array([-d[1], d[0]])])
+        r = min(sides, key=lambda r: math.dist(p + r, (x, z)))
+        w = p + r * (street.width / 2 + 1.5)
+        if path.contains(Point(*w)):
+            spots.append(Point(*w))
+            put("busstop", *w, math.atan2(-r[0], -r[1]), 1, KERB)
+    # Low hedges on the dividers.
+    for e in streets:
+        line = LineString(e.points)
+        for v in np.arange(3, line.length - 3, 2.6) if e.oneway else ():
+            p, q = (np.array(line.interpolate(w).coords[0]) for w in (v, v + 0.5))
+            d = (q - p) / max(1e-6, np.linalg.norm(q - p))
+            r = np.array([-d[1], d[0]])
+            w = p + r * (e.width / 2 + 0.8)
+            if path.contains(Point(*w)) and roads.distance(Point(*(p + r * (e.width / 2 + 4.2)))) < 0.6 and all(Point(*w).distance(c) > 5 for c in crossings):
+                put("bush", *w, seeded.uniform(0, 6.28), seeded.uniform(0.28, 0.45), KERB)
     for e in streets:
         line = LineString(e.points)
         for v in np.arange(9, line.length - 5, 9):
@@ -239,9 +316,12 @@ def dress(ctx: dict, out: Path) -> None:
                 put(kind, *w, math.atan2(-r[0], -r[1]), 1, KERB if on_path else 0)
                 break
     # Traffic signals stand beside the stop lines.
+    places = [Point(*p) for p in mapped["signal"]]
     for node, ends in sorted(at.items(), key=lambda k: str(k[0])):
+        if places and (not any(Point(*ends[0][1][0]).distance(q) < 28 for q in places) or any(math.hypot(o[0] - ends[0][1][0][0], o[2] - ends[0][1][0][1]) < 26 for o in props["signal"])):
+            continue
         main = [(e, p) for e, p in ends if e in streets and LineString(p).length > 26 and e.b == node]
-        if len(ends) < 3 or not main or not any(Point(*main[0][1][0]).distance(c) < 40 for c in crossings):
+        if len(ends) < 3 or not main or not any(Point(*main[0][1][0]).distance(c) < 40 for c in crossings) and not places:
             continue
         e, pts = main[0]
         p, q = (np.array(LineString(pts).interpolate(v).coords[0]) for v in (11, 12))
@@ -338,29 +418,37 @@ def dress(ctx: dict, out: Path) -> None:
             if roads.contains(Point(*w)) and not low.contains(Point(*w)):
                 put("manhole", *w, 0, 1, -0.045)
 
+    street_lines = [LineString(e.points) for e in streets]
+    index = STRtree(street_lines)
     buildings, kinds = [], Counter()
+    sources = {r["source"]: r["from"] for r in ctx["records"]}
     for source, tags, shape, height, area in houses:
         roll = random.Random(source + "kind")
+        mark = marks.get(source)
         kind, sure = kind_of(tags, area, height, roll)
         kinds[kind] += 1
         for p in polygons(shape):
             rings = [[[round(x, 2), round(z, 2)] for x, z in orient(p, 1.0).simplify(0.15).exterior.coords[:-1]]]
             c = p.representative_point()
-            street = min(streets, key=lambda e: LineString(e.points).distance(c))
-            q = LineString(street.points).interpolate(LineString(street.points).project(c))
+            near_line = street_lines[int(index.nearest(c))]
+            q = near_line.interpolate(near_line.project(c))
             buildings.append({
                 "id": source, "ring": rings[0], "h": round(height, 2), "kind": kind, "tagged": sure, "seed": roll.randrange(1 << 30),
-                "name": tags.get("name"), "street": [round(q.x, 1), round(q.y, 1)], **({"holes": True} if p.interiors else {}),
+                "name": tags.get("name"), "street": [round(q.x, 1), round(q.y, 1)], "from": sources[source], **({"te": tags["name:te"]} if "name:te" in tags else {}), **({"landmark": mark["id"]} if mark else {}), **({"holes": True} if p.interiors else {}),
             })
     chains = {
         c.id: {k: [[round(float(x), 2), round(float(h), 2), round(float(z), 2)] for (x, z), h in zip(side, c.heights)] for k, side in (("left", c.left), ("right", c.right))}
         for c in ctx["chains"].values() if c.footprint.intersects(zone)
     }
-    spec = ctx["fixes"]["cableBridge"]
+    spec = ctx["fixes"].get("cableBridge")
+    rail = [LineString(l) for l in ctx["metro"]["lines"]] if ctx["metro"] else []
     data = {
         "tiles": [[x, z] for z in range(t["minZ"], t["maxZ"] + 1) for x in range(t["minX"], t["maxX"] + 1)],
         "meshes": meshes, "buildings": buildings, "props": props,
-        "bridge": {"chains": chains, "pylons": ctx["pylons"], "cablesPerSide": spec["cablesPerSide"], "mainSpan": spec["mainSpan"]},
+        "stations": [{"id": h["id"], "name": h["name"], "te": h["te"], "ring": [[round(x, 2), round(z, 2)] for x, z in h["shape"].exterior.coords[:-1]], "y": ctx["fixes"]["metro"]["railY"], "landmark": marks.get(h["id"], {}).get("id") if h["id"] else None} for h in halls],
+        "rail": [[[round(x, 2), round(z, 2)] for x, z in g.coords] for l in rail for g in lines(l.intersection(zone))], "railY": ctx["fixes"].get("metro", {}).get("railY", 0),
+        "crossingsFromSource": drawn,
+        **({"bridge": {"chains": chains, "pylons": ctx["pylons"], "cablesPerSide": spec["cablesPerSide"], "mainSpan": spec["mainSpan"]}} if spec and any(zone.contains(Point(p["x"], p["z"])) for p in ctx["pylons"]) else {}),
     }
     out.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), "utf8")
-    print("dress", f"{out.stat().st_size / 1e6:.1f} MB", {k: len(v["p"]) // 9 for k, v in meshes.items()}, dict(kinds), {k: len(v) for k, v in props.items()})
+    print("dress", t["id"], f"{out.stat().st_size / 1e6:.1f} MB", {k: len(v["p"]) // 9 for k, v in meshes.items()}, dict(kinds), {k: len(v) for k, v in props.items()})

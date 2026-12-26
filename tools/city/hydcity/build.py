@@ -13,9 +13,10 @@ from shapely import prepare, set_precision, unary_union
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import polygonize
 from shapely.prepared import prep
+from shapely.strtree import STRtree
 
 from .mesh import face_up, fill, lift, polygons, prism, quads, walls
-from .roads import MAJOR, Router, build_chains, build_graph
+from .roads import MAJOR, Router, build_chains, build_graph, fit_widths
 from .source import Projection
 
 FLOOR = 3.3
@@ -228,7 +229,7 @@ def add_metro(tiles: Tiles, spec: dict, nodes: dict, ways: dict, halls: list, re
               for _, w in sorted(ways.items()) if w.get("tags", {}).get("railway") == "subway"]
     tracks = [t for t in tracks if not t.is_empty]
     if not tracks:
-        return {"piers": [], "lines": [], "stations": [], "gaps": 0}
+        return {"piers": [], "lines": [], "stations": [], "halls": [], "gaps": 0}
     top, low = spec["railY"], spec["railY"] - 1.8
     double = lambda t: np.concatenate([t, t[:, [0, 2, 1]]])
     # Filling between the tracks makes one deck.
@@ -259,7 +260,8 @@ def add_metro(tiles: Tiles, spec: dict, nodes: dict, ways: dict, halls: list, re
                 else:
                     empty.append(part.interpolate(s))
     stations = []
-    for name, x, z in halls:
+    shells = []
+    for name, x, z, te in halls:
         near = min(tracks, key=lambda t: t.distance(Point(x, z)))
         if not region.contains(Point(x, z)) or near.distance(Point(x, z)) > 40:
             continue
@@ -271,9 +273,10 @@ def add_metro(tiles: Tiles, spec: dict, nodes: dict, ways: dict, halls: list, re
         caps = np.concatenate([fill(hall, roof), fill(hall, base)[:, [0, 2, 1]]])
         tiles.add(key, "building", side, uv, (206, 214, 216))
         tiles.add(key, "building", caps, np.zeros((len(caps), 3, 2)), (168, 180, 184))
+        shells.append({"name": name, "te": te, "x": x, "z": z, "hall": hall})
         stations.append({"name": name, "x": round(x, 1), "z": round(z, 1)})
     lines = [[[round(a, 1), round(b, 1)] for a, b in g.coords] for t in tracks for g in getattr(t, "geoms", [t]) if g.length > 60]
-    return {"piers": piers, "lines": lines, "stations": stations, "gaps": len(empty)}
+    return {"piers": piers, "lines": lines, "stations": stations, "halls": shells, "gaps": len(empty)}
 
 
 def add_ground_markings(tiles: Tiles, edges, elevated: set[int], pits) -> None:
@@ -321,7 +324,42 @@ def route_line(path, edges) -> list[list[float]]:
     return [[round(float(x), 3), round(float(y), 3), round(float(z), 3)] for x, z, y in out]
 
 
-def compile_map(elements: list[dict], config: dict, fixes: dict):
+def added_buildings(merged: dict, proj: Projection, region, mapped: list) -> tuple[list, int]:
+    """Buildings that OpenStreetMap lacks, cut back where they touch a mapped one."""
+    tree, out, skipped = STRtree(mapped), [], 0
+    inside = prep(region)
+    for e in merged["extra"]:
+        shape = Polygon([proj.local(*p) for p in e["ring"]])
+        shape = shape if shape.is_valid else shape.buffer(0)
+        if shape.area < 9 or not inside.contains(shape.representative_point()):
+            continue
+        near = [mapped[int(j)] for j in tree.query(shape) if mapped[int(j)].intersects(shape)]
+        if near:
+            left = max(polygons(shape.difference(unary_union(near).buffer(0.25, join_style="mitre"))), key=lambda p: p.area, default=None)
+            if left is None or left.area < max(9, shape.area * 0.5):
+                skipped += 1
+                continue
+            shape = left
+        out.append((e["id"], {"building": "yes"}, shape))
+    return out, skipped
+
+
+def travel(edges, router: Router, a, b):
+    """Shortest legal drive between the named roads nearest two places."""
+    named = [(i, LineString(e.points)) for i, e in enumerate(edges) if e.drivable and e.tags["highway"] in MAJOR | {"residential", "unclassified"}]
+    tree = STRtree([l for _, l in named])
+    near = lambda p: [edges[named[int(k)][0]].way for k in sorted(tree.query(Point(*p).buffer(140)), key=lambda k: named[int(k)][1].distance(Point(*p)))]
+    best, starts, ends = None, list(dict.fromkeys(near(a)))[:4], list(dict.fromkeys(near(b)))[:4]
+    for s in starts:
+        for t in ends:
+            path = router.route(s, t) if s != t else None
+            length = sum(edges[i].length for i, _ in path) if path else 0
+            if path and (best is None or length < best[0]):
+                best = (length, path)
+    return best[1] if best else None
+
+
+def compile_map(elements: list[dict], config: dict, fixes: dict, merged: dict | None = None):
     grid = 0.001
     proj = Projection(config["projection"], config["origin"]["lon"], config["origin"]["lat"])
     tiles = Tiles(config)
@@ -330,6 +368,8 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
     for way, fix in fixes.get("tagFixes", {}).items():
         ways[int(way)] = {**ways[int(way)], "tags": {**ways[int(way)]["tags"], **fix["tags"]}}
     edges, cuts = build_graph(ways, nodes, region)
+    rails = [LineString([nodes[n] for n in w["nodes"] if n in nodes]) for _, w in sorted(ways.items()) if w.get("tags", {}).get("railway") == "subway"]
+    fitted = fit_widths(edges, {int(w) for c in fixes["chains"] for w in c["ways"]}, rails)
     chains = build_chains(fixes["chains"], ways, nodes, region)
     elevated = {w: c for c in chains.values() for w in c.ways}
     for e in edges:
@@ -371,7 +411,7 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
     no_piers = prep(unary_union([ground_roads.buffer(1.3, quad_segs=2), lake.buffer(2)]))
     piers = [p for c in chains.values() for p in add_chain(tiles, c, list(chains.values()), no_piers)]
     pylons = add_cable_bridge(tiles, fixes["cableBridge"], chains, fixes["waterY"]) if "cableBridge" in fixes else []
-    halls = [(e["tags"].get("name"), *nodes[e["id"]]) for e in elements if e["type"] == "node" and e.get("tags", {}).get("railway") == "station"]
+    halls = [(e["tags"].get("name"), *nodes[e["id"]], e["tags"].get("name:te") or "") for e in elements if e["type"] == "node" and e.get("tags", {}).get("railway") == "station"]
     halls = sorted(set(halls))
     clear = unary_union([ground_roads.buffer(1.05, quad_segs=2), lake.buffer(2), decks.buffer(1.4)])
     metro = add_metro(tiles, fixes["metro"], nodes, ways, halls, region, clear) if "metro" in fixes else None
@@ -383,7 +423,18 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
     no_build = unary_union([keep_clear, decks.buffer(0.8), lake])
     blocked, nearby = prep(no_build), {}
     heights, records, trimmed, dropped, footprints = Counter(), [], [], [], []
-    for source, tags, shape in areas:
+    known, skipped = {}, 0
+    if merged:
+        mapped = [g for _, t, g in areas if t.get("building", "no") != "no"]
+        extra, skipped = added_buildings(merged, proj, region, mapped)
+        known = {**merged["osm"], **{e["id"]: e["h"] for e in merged["extra"]}}
+    else:
+        extra = []
+    stations = []
+    for source, tags, shape in [*areas, *extra]:
+        if tags.get("building") == "train_station" and metro:
+            stations.append((source, tags, shape))  # Raised above the street, so it is not a block on the ground.
+            continue
         if tags.get("building", "no") == "no" or not region.contains(shape.representative_point()):
             continue
         original = shape.area
@@ -402,7 +453,8 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
             shape = unary_union(pieces)
             if shape.area < original * 0.98:
                 trimmed.append(source)
-        height, kind = building_height(source, tags, original)
+        height, kind = known.get(source) or building_height(source, tags, original)
+        height = max(3.0, height)
         heights[kind] += 1
         seeded = random.Random(source + "colour")
         color = seeded.choice(PALETTE)
@@ -429,15 +481,24 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
             paths[name].pop()  # A closed loop, so do not repeat the first road.
         routes[name] = route_line(paths[name], edges) if paths[name] else None
 
+    journeys = {}
+    for j in fixes.get("journeys", []):
+        ends = [proj.local(e[2], e[1]) for e in (j["from"], j["to"])]
+        path = travel(edges, router, *ends) if all(region.contains(Point(*p)) for p in ends) else None
+        journeys[j["id"]] = path
+        if path:
+            routes["drive-" + j["id"]] = route_line(path, edges)
+
     context = dict(
+        journeys=journeys,
         proj=proj, tiles=tiles, region=region, nodes=nodes, ways=ways, areas=areas, edges=edges, cuts=cuts, chains=chains,
         elevated=elevated, ground_roads=ground_roads, lake=lake, routes=routes, paths=paths, router=router, piers=piers, pylons=pylons,
-        restrictions=restrictions, records=records, fixes=fixes, config=config, no_build=no_build, pits=pits, metro=metro, footprints=footprints, soil=soil, green=green, decks=decks, low_decks=low_decks,
+        restrictions=restrictions, records=records, fixes=fixes, config=config, no_build=no_build, pits=pits, metro=metro, footprints=footprints, stations=stations, points=(merged or {}).get("points", {}), soil=soil, green=green, decks=decks, low_decks=low_decks,
         report={
-            "buildings": {"total": len(records), "heightFrom": dict(heights), "trimmedAwayFromRoads": trimmed, "dropped": dropped},
+            "buildings": {"total": len(records), "heightFrom": dict(heights), "addedBeyondOpenStreetMap": len(extra), "addedButOverlapping": skipped, "trimmedAwayFromRoads": trimmed, "dropped": dropped},
             "roads": {
                 "edges": len(edges), "widthFrom": dict(Counter(e.width_source for e in edges)),
-                "missingLanes": len({e.way for e in edges if "lanes" not in e.tags}),
+                "fitted": fitted, "missingLanes": len({e.way for e in edges if "lanes" not in e.tags}),
                 "restrictedAccess": len({e.way for e in edges if not e.drivable}),
             },
             "metro": {"piers": len(metro["piers"]), "spansWithoutPier": metro["gaps"], "stations": len(metro["stations"])} if metro else None,

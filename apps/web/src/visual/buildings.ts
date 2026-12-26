@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { NamePlace } from './names';
 import { Frame, Mesher, dice, rgb, shade, type RGB, type V3 } from './mesher';
 
 /** Buildings are generated on real footprints. Heights and looks are estimates unless a landmark model says otherwise. */
@@ -11,6 +12,10 @@ export interface Footprint {
   seed: number;
   name: string | null;
   street: [number, number];
+  te?: string;
+  landmark?: string;
+  /** Where the height comes from */
+  from?: string;
 }
 export type Kind =
   | 'office' | 'apartment' | 'house' | 'shopping' | 'shop' | 'restaurant' | 'luxury' | 'construction' | 'hospital' | 'hotel' | 'traditional' | 'campus';
@@ -91,10 +96,10 @@ function walls(ring: [number, number][]): Frame[] {
 }
 type Wall = Frame & { length: number };
 
-export function addBuilding(b: Footprint, out: BuildingMeshes, roofs: RoofProp[]): void {
+export function addBuilding(b: Footprint, out: BuildingMeshes & { name: Mesher }, roofs: RoofProp[], board: NamePlace | null = null, marked: RGB | null = null): void {
   const roll = dice(b.seed);
   const s = STYLES[b.kind];
-  const wallColour = shade(rgb(pick(s.walls, roll)), 0.86 + roll() * 0.16);
+  const wallColour = marked ?? shade(rgb(pick(s.walls, roll)), 0.86 + roll() * 0.16);
   const accent = rgb(pick(s.accents, roll));
   const white = rgb('#e9e4da');
   const glassTone = rgb(pick(GLASS, roll));
@@ -163,7 +168,13 @@ export function addBuilding(b: Footprint, out: BuildingMeshes, roofs: RoofProp[]
   }
   roof(b, out, roofs, floors, fh, wallColour, white, accent, s, roll);
   if (s.boundary && front.length > 5 && b.kind !== 'campus') boundary(front, b, out, wallColour, accent, roll);
-  if (s.curtain || b.kind === 'hotel' || b.kind === 'hospital' || b.kind === 'shopping') {
+  if (board && front.length > 4) {
+    // The mapped name: high on tall buildings, above the ground floor on low ones.
+    const tall = b.h > 16, h = Math.min(tall ? 2.6 : 1.15, (front.length * 0.8) / board.aspect), half = (h * board.aspect) / 2;
+    const y = tall ? b.h + parapet - h - 0.3 : Math.min(b.h + parapet - h - 0.1, fh - h * 0.35), [mid, w] = [front.length / 2, tall ? 0.45 : 0.42];
+    out.trim.box(front, mid - half - 0.08, mid + half + 0.08, y - 0.08, y + h + 0.08, 0, w - 0.03, rgb('#3a3d40'), 'b');
+    out.name.quad(front.at(mid - half, y, w), front.at(mid + half, y, w), front.at(mid + half, y + h, w), front.at(mid - half, y + h, w), [1, 1, 1], board.uv);
+  } else if (s.curtain || b.kind === 'hotel' || b.kind === 'hospital' || b.kind === 'shopping') {
     // A lit name board. It uses the generic sheet, not a company logo.
     const L = front.length;
     if (b.kind === 'shopping' && L > 9) {

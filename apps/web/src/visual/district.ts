@@ -1,150 +1,96 @@
 import * as THREE from 'three';
-import { addBuilding, type BuildingMeshes, type Footprint, type RoofProp } from './buildings';
-import { buildBridge, type BridgeData } from './bridge';
+import type { RoofProp } from './buildings';
 import { billboardParts, lampParts, poleParts, roadSignParts, wires } from './furniture';
-import type { Library, Part, Piece } from './library';
 import { Grass, Mask } from './grass';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Mesher, rgb } from './mesher';
+import type { Library, Part, Piece } from './library';
 import type { Quality } from './quality';
 import { Scatter, type Placement } from './scatter';
 import type { SurfaceName } from './surfaces';
-
-interface Dress {
-  tiles: [number, number][];
-  meshes: Record<'footpath' | 'kerb' | 'paint' | 'shore', { p: number[]; c?: number[] }> & { grass?: { p: number[] } };
-  buildings: Footprint[];
-  props: Record<string, Placement[]> & { wire?: [number, number, number, number][] };
-  bridge: BridgeData;
-}
+import type { Packed, Surface, ZoneFile, ZoneRequest, ZoneResult, ZoneSpec } from './zoneTypes';
 
 const FINE_DISTANCE = 170;
+const LATTICE_DISTANCE = 330;
+/** A zone loads when its edge is this near, and is dropped a good deal further out. */
+const LOAD_DISTANCE = 430;
+const DROP_DISTANCE = 760;
+const MODELS = ['raintree', 'jacaranda', 'palm', 'bush', 'shrubs', 'boulders', 'boulder', 'slab', 'auto', 'bike', 'traffic', 'busstop', 'foodcart', 'signal', 'utilitybox', 'trashcan', 'manhole', 'watertank'] as const;
+type Own = <T extends { dispose(): void }>(x: T) => T;
 
-/** The hand-finished area: street detail, buildings, planting and the bridge. Visual only. */
-export class District {
+interface Shared {
+  surfaces: Record<SurfaceName, THREE.MeshStandardMaterial>;
+  models: Record<string, Piece[]>;
+  sign: THREE.MeshStandardMaterial;
+  lamp: THREE.MeshStandardMaterial;
+  by: Record<Exclude<Surface, 'name'>, THREE.Material>;
+}
+
+function unpack(p: Packed): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(p.attributes)) g.setAttribute(k, new THREE.BufferAttribute(a.array, a.size));
+  if (p.index) g.setIndex(new THREE.BufferAttribute(p.index, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(p.sphere[0], p.sphere[1], p.sphere[2]), p.sphere[3]);
+  return g;
+}
+
+/** Street detail, buildings and planting of one loaded zone. */
+class Zone {
   readonly root = new THREE.Group();
-  readonly tiles: ReadonlySet<string>;
   readonly scatter = new Scatter();
   private readonly owned: { dispose(): void }[] = [];
-  private readonly fine: { mesh: THREE.Object3D; x: number; z: number }[] = [];
-  private readonly night: { glass: THREE.MeshStandardMaterial; uniform: { value: number }; glow: THREE.MeshStandardMaterial; lamp: THREE.MeshStandardMaterial; cable: THREE.MeshStandardMaterial; pools: THREE.InstancedMesh | null; sign: THREE.MeshStandardMaterial };
-  private readonly paths: Mask;
-  private readonly grass: Grass;
+  private readonly near: { mesh: THREE.Object3D; x: number; z: number; to: number }[] = [];
+  private readonly waiting: (() => void)[] = [];
+  private pools: THREE.InstancedMesh | null = null;
+  private name: THREE.MeshStandardMaterial | null = null;
+  private readonly own: Own = (x) => {
+    this.owned.push(x);
+    return x;
+  };
 
-  static async load(library: Library, base: string, hash: string, tileSize: number, surfaces: Record<SurfaceName, THREE.MeshStandardMaterial>, quality: Quality, waterY: number): Promise<District | null> {
-    const response = await fetch(`${base}dress.json?v=${hash.slice(0, 12)}`, { cache: 'no-cache' });
-    if (!response.ok || !response.headers.get('content-type')?.includes('json')) return null;
-    const data = (await response.json()) as Dress;
-    const ids = ['raintree', 'jacaranda', 'palm', 'bush', 'shrubs', 'boulders', 'boulder', 'slab', 'auto', 'bike', 'traffic', 'busstop', 'foodcart', 'signal', 'utilitybox', 'trashcan', 'manhole', 'watertank'] as const;
-    const [signs, ...models] = await Promise.all([library.texture('signs'), ...ids.map((id) => library.model(id))]);
-    return new District(data, Object.fromEntries(ids.map((id, i) => [id, models[i]!])) as Record<(typeof ids)[number], Piece[]>, signs, tileSize, surfaces, quality, waterY);
-  }
-
-  private constructor(data: Dress, models: Record<string, Piece[]>, signs: THREE.Texture | null, private readonly tileSize: number, surfaces: Record<SurfaceName, THREE.MeshStandardMaterial>, quality: Quality, waterY: number) {
-    this.tiles = new Set(data.tiles.map((t) => t.join()));
-    const uniform = { value: 0 };
-    const own = <T extends { dispose(): void }>(x: T): T => {
-      this.owned.push(x);
-      return x;
-    };
-    const glass = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.09, metalness: 0.55, envMapIntensity: 1.35, color: '#b8c6cc' }));
-    glass.onBeforeCompile = (s) => {
-      s.uniforms.uNight = uniform;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRoom;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoom = uv.x;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRoom; uniform float uNight;')
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          float lampOn = step(0.52, vRoom);
-          vec3 lampTone = mix(vec3(1.0, 0.62, 0.3), vec3(0.75, 0.88, 1.0), step(0.86, fract(vRoom * 37.0)));
-          totalEmissiveRadiance += lampTone * lampOn * uNight * (0.35 + 0.9 * fract(vRoom * 91.0));`);
-    };
-    const sign = own(new THREE.MeshStandardMaterial({ map: signs, vertexColors: true, roughness: 0.5, emissive: '#ffffff', emissiveMap: signs, emissiveIntensity: 0.06 }));
-    const glow = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, color: '#dfe5e6', emissive: '#ffffff', emissiveIntensity: 0 }));
-    const cable = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0 }));
-    // Coloured light comes from the vertex colour at night. By day the same parts are plain white.
-    for (const m of [glow, cable]) {
-      m.onBeforeCompile = (s) => {
-        s.uniforms.uNight = uniform;
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
-          .replace('#include <color_fragment>', 'vec3 festive = vColor.rgb;\ndiffuseColor.rgb = mix(vec3(0.82, 0.83, 0.82), vec3(0.05), uNight);')
-          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = festive * uNight * 1.7;');
-      };
+  constructor(readonly spec: ZoneSpec, data: ZoneResult, private readonly shared: Shared, quality: Quality, private night: number) {
+    if (data.names) {
+      const t = this.own(new THREE.Texture(data.names));
+      t.flipY = false;
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = quality.anisotropy;
+      t.generateMipmaps = true;
+      t.needsUpdate = true;
+      this.name = this.own(new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.06 }));
     }
-    const lamp = own(new THREE.MeshStandardMaterial({ color: '#fff8e8', vertexColors: true, emissive: '#ffd9a0', emissiveIntensity: 0.1 }));
-    this.night = { glass, uniform, glow, lamp, cable, pools: null, sign };
-
-    const add = (g: THREE.BufferGeometry, m: THREE.Material, cast = false, receive = true) => {
-      const mesh = new THREE.Mesh(own(g), m);
-      mesh.castShadow = cast;
-      mesh.receiveShadow = receive;
+    const casts: Partial<Record<Surface, boolean>> = { wall: true, cable: true, lattice: true, trim: quality.shadow >= 2048 };
+    for (const m of data.meshes) this.waiting.push(() => {
+      const mesh = new THREE.Mesh(this.own(unpack(m.geometry)), m.surface === 'name' ? this.name! : shared.by[m.surface]);
+      mesh.castShadow = casts[m.surface] ?? false;
+      mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       this.root.add(mesh);
-      return mesh;
-    };
-    // Street surfaces
-    const soup = (d: { p: number[]; c?: number[] }) => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(d.p, (v) => v / 100), 3));
-      g.computeVertexNormals();
-      if (d.c) {
-        const tones = [rgb('#b5aea1'), rgb('#e0b437'), rgb('#24221f')];
-        g.setAttribute('color', new THREE.Float32BufferAttribute(d.c.flatMap((c) => [...tones[c]!, ...tones[c]!, ...tones[c]!]), 3));
+      if (m.surface === 'fine' || m.surface === 'lattice') this.near.push({ mesh, x: m.x, z: m.z, to: m.surface === 'fine' ? FINE_DISTANCE : LATTICE_DISTANCE });
+    });
+    this.waiting.push(() => {
+      this.plant(data.props, data.roofs, data.bridgeLamps, quality);
+      this.scatter.setQuality(quality.trees / 70, quality.plants);
+      this.root.add(this.scatter.root);
+      if (data.props.wire?.length) {
+        const w = wires(data.props.wire);
+        this.root.add(w);
+        this.own(w.geometry);
+        this.own(w.material as THREE.Material);
       }
-      return g;
-    };
-    add(soup(data.meshes.footpath), surfaces.paving);
-    add(soup(data.meshes.kerb), surfaces.kerb);
-    add(soup(data.meshes.paint), surfaces.paint);
-    const shore = soup(data.meshes.shore);
-    shore.deleteAttribute('normal');
-    const smooth = mergeVertices(shore, 0.02);
-    smooth.computeVertexNormals();
-    add(smooth, surfaces.bank);
-    this.paths = new Mask(data.meshes.footpath.p);
-    this.grass = own(new Grass(new Mask(data.meshes.grass?.p ?? []), quality.grass));
-    this.root.add(this.grass.mesh);
-
-    // Buildings, one set of meshes per tile
-    const groups = new Map<string, BuildingMeshes>();
-    const roofs: RoofProp[] = [];
-    for (const b of data.buildings) {
-      const key = `${Math.floor(b.ring[0]![0] / tileSize)},${Math.floor(b.ring[0]![1] / tileSize)}`;
-      const set = groups.get(key) ?? { wall: new Mesher(), glass: new Mesher(), trim: new Mesher(), sign: new Mesher(), fine: new Mesher() };
-      groups.set(key, set);
-      addBuilding(b, set, roofs);
-    }
-    const trim = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }));
-    for (const [key, set] of groups) {
-      const [tx, tz] = key.split(',').map(Number) as [number, number];
-      if (!set.wall.empty) add(set.wall.build(), surfaces.plaster, true);
-      if (!set.trim.empty) add(set.trim.build(), trim, quality.shadow >= 2048);
-      if (!set.glass.empty) add(set.glass.build(), glass);
-      if (!set.sign.empty) add(set.sign.build(), sign);
-      if (!set.fine.empty) this.fine.push({ mesh: add(set.fine.build(), trim), x: (tx + 0.5) * tileSize, z: (tz + 0.5) * tileSize });
-    }
-
-    // The bridge
-    const bridge = buildBridge(data.bridge, waterY);
-    add(bridge.meshes.concrete.build(), surfaces.plaster, true);
-    add(bridge.meshes.trim.build(), surfaces.metal);
-    add(bridge.meshes.cable.build(), cable, true);
-    add(bridge.meshes.glow.build(), glow);
-
-    this.plant(data, models, roofs, bridge.lamps, surfaces, sign, lamp, quality, own);
-    this.root.add(this.scatter.root);
-    if (data.props.wire?.length) {
-      const w = wires(data.props.wire);
-      this.root.add(w);
-      own(w.geometry);
-      own(w.material as THREE.Material);
-    }
+      this.setNight(this.night);
+    });
   }
 
-  private plant(data: Dress, models: Record<string, Piece[]>, roofs: RoofProp[], bridgeLamps: [number, number, number, number][], surfaces: Record<SurfaceName, THREE.MeshStandardMaterial>, sign: THREE.MeshStandardMaterial, lamp: THREE.MeshStandardMaterial, q: Quality, own: <T extends { dispose(): void }>(x: T) => T): void {
+  /** Uploads one part per call. Returns true once everything is in place. */
+  step(): boolean {
+    this.waiting.shift()?.();
+    return !this.waiting.length;
+  }
+
+  private plant(p: ZoneFile['props'], roofs: RoofProp[], bridgeLamps: [number, number, number, number][], q: Quality): void {
+    const { own } = this;
+    const { models, surfaces, sign, lamp } = this.shared;
     const { scatter } = this;
     const near = 70;
-    const p = data.props;
     const parts = (id: string, name: RegExp) => (models[id] ?? []).filter((x) => name.test(x.name)).flatMap((x) => x.parts);
-    for (const id of ['raintree', 'jacaranda', 'bush', 'palm', 'shrubs']) for (const piece of models[id] ?? []) for (const x of piece.parts) leafy(x.material, piece.name === 'cards' || piece.name === 'far');
 
     for (const id of ['raintree', 'jacaranda']) {
       scatter.add(p[id] ?? [], [
@@ -209,8 +155,157 @@ export class District {
     pools.visible = false;
     pools.renderOrder = 2;
     this.root.add(pools);
-    this.night.pools = pools;
-    this.owned.push(pools);
+    this.pools = own(pools);
+  }
+
+  setNight(level: number): void {
+    this.night = level;
+    if (this.pools) this.pools.visible = level > 0.2;
+    if (this.name) this.name.emissiveIntensity = 0.06 + level * 0.75;
+  }
+
+  update(x: number, z: number, tileSize: number): void {
+    this.scatter.update(x, z);
+    for (const f of this.near) f.mesh.visible = Math.hypot(f.x - x, f.z - z) < f.to + tileSize / 2;
+  }
+
+  dispose(): void {
+    this.scatter.dispose();
+    for (const o of this.owned) o.dispose();
+  }
+}
+
+/** The hand-finished zones. They load near the player and are dropped behind. Visual only. */
+export class District {
+  readonly root = new THREE.Group();
+  /** Tiles whose finished version is on screen */
+  readonly tiles = new Set<string>();
+  /** Called after the set of finished tiles changes. */
+  onChange: () => void = () => {};
+  problem: string | null = null;
+  private readonly zones = new Map<string, { zone: Zone; ready: boolean; tiles: string[] }>();
+  private readonly asked = new Set<string>();
+  private readonly owned: { dispose(): void }[] = [];
+  private readonly night: { glass: THREE.MeshStandardMaterial; uniform: { value: number }; glow: THREE.MeshStandardMaterial; lamp: THREE.MeshStandardMaterial; cable: THREE.MeshStandardMaterial; sign: THREE.MeshStandardMaterial };
+  private readonly shared: Shared;
+  private readonly paths = new Mask();
+  private readonly lawns = new Mask();
+  private readonly grass: Grass;
+  private level = 0;
+  private closed = false;
+
+  static async load(library: Library, base: string, hash: string, tileSize: number, surfaces: Record<SurfaceName, THREE.MeshStandardMaterial>, quality: Quality, waterY: number): Promise<District | null> {
+    const response = await fetch(`${base}dress.json?v=${hash.slice(0, 12)}`, { cache: 'no-cache' });
+    if (!response.ok || !response.headers.get('content-type')?.includes('json')) return null;
+    const { zones } = (await response.json()) as { zones?: ZoneSpec[] };
+    if (!zones?.length) return null;
+    const [signs, ...models] = await Promise.all([library.texture('signs'), ...MODELS.map((id) => library.model(id))]);
+    return new District(zones, `${base}`, hash, Object.fromEntries(MODELS.map((id, i) => [id, models[i]!])), signs, tileSize, surfaces, quality, waterY);
+  }
+
+  private constructor(private readonly specs: readonly ZoneSpec[], private readonly base: string, private readonly hash: string, models: Record<string, Piece[]>, signs: THREE.Texture | null, private readonly tileSize: number, surfaces: Record<SurfaceName, THREE.MeshStandardMaterial>, private quality: Quality, private readonly waterY: number) {
+    const uniform = { value: 0 };
+    const own: Own = (x) => {
+      this.owned.push(x);
+      return x;
+    };
+    const glass = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.09, metalness: 0.55, envMapIntensity: 1.35, color: '#b8c6cc' }));
+    glass.onBeforeCompile = (s) => {
+      s.uniforms.uNight = uniform;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRoom;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoom = uv.x;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRoom; uniform float uNight;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          float lampOn = step(0.52, vRoom);
+          vec3 lampTone = mix(vec3(1.0, 0.62, 0.3), vec3(0.75, 0.88, 1.0), step(0.86, fract(vRoom * 37.0)));
+          totalEmissiveRadiance += lampTone * lampOn * uNight * (0.35 + 0.9 * fract(vRoom * 91.0));`);
+    };
+    const sign = own(new THREE.MeshStandardMaterial({ map: signs, vertexColors: true, roughness: 0.5, emissive: '#ffffff', emissiveMap: signs, emissiveIntensity: 0.06 }));
+    const glow = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, color: '#dfe5e6', emissive: '#ffffff', emissiveIntensity: 0 }));
+    const cable = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0 }));
+    // Coloured light comes from the vertex colour at night. By day the same parts are plain white.
+    for (const m of [glow, cable]) {
+      m.onBeforeCompile = (s) => {
+        s.uniforms.uNight = uniform;
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight;')
+          .replace('#include <color_fragment>', 'vec3 festive = vColor.rgb;\ndiffuseColor.rgb = mix(vec3(0.82, 0.83, 0.82), vec3(0.05), uNight);')
+          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = festive * uNight * 1.7;');
+      };
+    }
+    const lamp = own(new THREE.MeshStandardMaterial({ color: '#fff8e8', vertexColors: true, emissive: '#ffd9a0', emissiveIntensity: 0.1 }));
+    this.night = { glass, uniform, glow, lamp, cable, sign };
+
+    for (const id of ['raintree', 'jacaranda', 'bush', 'palm', 'shrubs']) for (const piece of models[id] ?? []) for (const x of piece.parts) leafy(x.material, piece.name === 'cards' || piece.name === 'far');
+    const trim = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }));
+    this.shared = {
+      surfaces, models, sign, lamp,
+      by: { footpath: surfaces.paving, kerb: surfaces.kerb, paint: surfaces.paint, shore: surfaces.bank, wall: surfaces.plaster, trim, fine: trim, lattice: trim, glass, sign, cable, glow, bridgeTrim: surfaces.metal },
+    };
+    this.grass = own(new Grass(this.lawns, quality.grass));
+    this.root.add(this.grass.mesh);
+  }
+
+  private distance(s: ZoneSpec, x: number, z: number): number {
+    const t = this.tileSize;
+    return Math.hypot(Math.max(s.minX * t - x, 0, x - (s.maxX + 1) * t), Math.max(s.minZ * t - z, 0, z - (s.maxZ + 1) * t));
+  }
+
+  /** Waits for the zones around a starting place. */
+  async preload(x: number, z: number): Promise<void> {
+    await Promise.all(this.specs.filter((s) => this.distance(s, x, z) < LOAD_DISTANCE).map((s) => this.fetch(s)));
+    while (this.build());
+  }
+
+  private async fetch(spec: ZoneSpec): Promise<void> {
+    if (this.asked.has(spec.id)) return;
+    this.asked.add(spec.id);
+    const from: [number, number] = [spec.minX * this.tileSize, spec.minZ * this.tileSize];
+    const worker = new Worker(new URL('./zoneWorker.ts', import.meta.url), { type: 'module' });
+    try {
+      const result = await new Promise<ZoneResult>((resolve, reject) => {
+        worker.onmessage = (e: MessageEvent<{ result?: ZoneResult; error?: string }>) => (e.data.result ? resolve(e.data.result) : reject(new Error(e.data.error)));
+        worker.onerror = (e) => reject(new Error(e.message || 'The zone builder did not start'));
+        worker.postMessage({ url: new URL(`${this.base}${spec.file}?v=${this.hash.slice(0, 12)}`, location.href).href, tileSize: this.tileSize, waterY: this.waterY, from, inspect: new URLSearchParams(location.search).has('inspect') } satisfies ZoneRequest);
+      });
+      if (this.closed || !this.asked.has(spec.id)) return void result.names?.close();
+      this.paths.add(spec.id, from, result.paths);
+      this.lawns.add(spec.id, from, result.grass);
+      this.zones.set(spec.id, { zone: new Zone(spec, result, this.shared, this.quality, this.level), ready: false, tiles: result.tiles.map((t) => t.join()) });
+      this.problem = null;
+    } catch (error) {
+      this.problem = `Street detail could not load (${error instanceof Error ? error.message : error}).`;
+      console.error(this.problem);
+    } finally {
+      worker.terminate();
+    }
+  }
+
+  /** Adds one part of a zone that has arrived. The plain version stays until the finished one is whole. */
+  private build(): boolean {
+    for (const z of this.zones.values()) {
+      if (z.ready) continue;
+      if (z.zone.step()) {
+        z.ready = true;
+        this.root.add(z.zone.root);
+        z.tiles.forEach((t) => this.tiles.add(t));
+        this.setQuality(this.quality);
+        this.onChange();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  private drop(id: string): void {
+    this.asked.delete(id);
+    const z = this.zones.get(id);
+    if (!z) return;
+    this.zones.delete(id);
+    this.root.remove(z.zone.root);
+    z.zone.dispose();
+    this.paths.remove(id);
+    this.lawns.remove(id);
+    z.tiles.forEach((t) => this.tiles.delete(t));
+    this.onChange();
   }
 
   /** How far the visible footpath stands above the ground used by the physics. */
@@ -219,26 +314,34 @@ export class District {
   }
 
   setQuality(q: Quality): void {
-    this.scatter.setQuality(q.trees / 70, q.plants);
+    this.quality = q;
+    for (const { zone } of this.zones.values()) zone.scatter.setQuality(q.trees / 70, q.plants);
     this.grass.setReach(q.grass);
   }
 
   setNight(level: number): void {
     const n = this.night;
+    this.level = level;
     n.uniform.value = level;
     n.lamp.emissiveIntensity = 0.1 + level * 14;
     n.sign.emissiveIntensity = 0.06 + level * 0.75;
-    if (n.pools) n.pools.visible = level > 0.2;
+    for (const { zone } of this.zones.values()) zone.setNight(level);
   }
 
-  update(x: number, z: number): void {
-    this.scatter.update(x, z);
+  update(x: number, z: number, ahead: readonly [number, number] = [x, z]): void {
+    for (const s of this.specs) {
+      const d = Math.min(this.distance(s, x, z), this.distance(s, ...ahead));
+      if (d < LOAD_DISTANCE) void this.fetch(s);
+      else if (d > DROP_DISTANCE && this.asked.has(s.id)) this.drop(s.id);
+    }
+    this.build();
+    for (const { zone, ready } of this.zones.values()) if (ready) zone.update(x, z, this.tileSize);
     this.grass.update(x, z);
-    for (const f of this.fine) f.mesh.visible = Math.hypot(f.x - x, f.z - z) < FINE_DISTANCE + this.tileSize / 2;
   }
 
   dispose(): void {
-    this.scatter.dispose();
+    this.closed = true;
+    for (const id of [...this.zones.keys()]) this.drop(id);
     for (const o of this.owned) o.dispose();
   }
 }

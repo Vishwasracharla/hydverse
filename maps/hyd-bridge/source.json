@@ -48,10 +48,27 @@
     "Cyber Towers and other landmark buildings are plain blocks from their footprints.",
     "Footpaths, steps, trees, signals and signs are not built."
   ],
-  "detailTiles": {
-    "minX": -2,
-    "maxX": 1,
-    "minZ": -2,
-    "maxZ": 1
-  }
+  "detailZones": [
+    {
+      "id": "bridge",
+      "minX": -2,
+      "maxX": 1,
+      "minZ": -2,
+      "maxZ": 1
+    },
+    {
+      "id": "hitec",
+      "minX": -6,
+      "maxX": -3,
+      "minZ": -10,
+      "maxZ": -7
+    },
+    {
+      "id": "raidurg",
+      "minX": -6,
+      "maxX": -3,
+      "minZ": -6,
+      "maxZ": -3
+    }
+  ]
 }

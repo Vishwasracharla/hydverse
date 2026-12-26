@@ -6,6 +6,8 @@ dependencies = ["mapbox-earcut", "matplotlib", "numpy", "pyproj", "shapely>=2.1"
 
 [dependency-groups]
 dev = ["pytest"]
+# Only for the region-wide data audit and merge
+regional = ["duckdb", "geopandas", "pyarrow", "rasterio", "scipy"]
 
 [build-system]
 requires = ["hatchling"]

@@ -169,3 +169,30 @@ def test_metro_clears_the_flyover_and_stands_off_the_road():
     assert high["metro"]["piers"] and all(high["ground_roads"].distance(Point(p["x"], p["z"])) > 1 for p in high["metro"]["piers"])
     low = compile_map([*ELEMENTS, *track], CONFIG, {**FIXES, "metro": {"railY": 10}})
     assert "metro-clears-flyovers" in {r["name"] for r in run(low)["results"] if not r["passed"]}
+
+
+def test_divided_road_is_narrowed_to_its_measured_gap():
+    a = way(1, [1, 2], highway="primary", oneway="yes", lanes="4")
+    b = way(2, [3, 4], highway="primary", oneway="yes", lanes="4")
+    from hydcity.roads import build_graph, fit_widths
+
+    # Northbound on the left (west), southbound on the right (east), 11 m apart.
+    nodes = {1: (0, 100), 2: (0, -100), 3: (11, -100), 4: (11, 100)}
+    edges, _ = build_graph({1: a, 2: b}, nodes, box(-300, -300, 300, 300))
+    result = fit_widths(edges, set(), [])
+    assert [round(e.width, 1) for e in edges] == [9.4, 9.4]
+    assert result["oppositeCarriagewaySide"]["left"] == 0 < result["oppositeCarriagewaySide"]["right"]
+
+
+def test_added_buildings_never_overlap_mapped_ones():
+    ring = lambda x0, z0, x1, z1: [list(PROJ.lonlat(x, z)) for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))]
+    merged = {"osm": {"relation/70": [17.5, "satellite"]}, "points": {}, "extra": [
+        {"id": "google/a", "h": [9, "satellite"], "ring": ring(-25, -60, 5, -40)},  # Partly over the courtyard building
+        {"id": "google/b", "h": [6, "estimated"], "ring": ring(-59, -59, -40, -51)},  # Entirely over it
+        {"id": "google/c", "h": [6, "estimated"], "ring": ring(-160, -160, -140, -140)},
+    ]}
+    ctx = compile_map(ELEMENTS, CONFIG, FIXES, merged)
+    shapes = {source: shape for source, _, shape, _, _ in ctx["footprints"]}
+    assert set(shapes) == {"relation/70", "google/a", "google/c"}
+    assert shapes["google/a"].intersection(shapes["relation/70"]).area == pytest.approx(0, abs=1e-6)
+    assert {r["source"]: (r["height"], r["from"]) for r in ctx["records"]}["relation/70"] == (17.5, "satellite")

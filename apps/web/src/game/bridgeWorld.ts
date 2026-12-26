@@ -227,6 +227,7 @@ export class BridgeWorld implements World {
 
   useVisuals(visuals: Visuals): void {
     this.visuals = visuals;
+    if (visuals.district) visuals.district.onChange = () => { for (const t of this.tiles.values()) this.dress(t); };
     for (const t of this.tiles.values()) this.dress(t);
   }
 
@@ -243,6 +244,10 @@ export class BridgeWorld implements World {
       mesh.castShadow = name === 'building' || name === 'deck' || name === 'barrier' || name === 'concrete';
       // The finished area brings its own buildings, shore and bridge towers.
       mesh.visible = !(finished && (name === 'building' || name === 'cable' || name === 'bank')) && (name !== 'marking' || t.detailed);
+      if (name === 'barrier' && !finished && mesh.userData.trimmed) {
+        mesh.userData.trimmed = false;
+        mesh.geometry.setIndex(null);
+      }
       if (finished && name === 'barrier' && !mesh.userData.trimmed) {
         mesh.userData.trimmed = true;
         const p = mesh.geometry.getAttribute('position');

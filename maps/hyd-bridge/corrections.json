@@ -92,11 +92,22 @@
     { "name": "Google", "x": -4950, "z": 1555 }, { "name": "ICICI Bank", "x": -5702, "z": 887 }
   ],
   "meetingPoint": { "x": -108, "z": 20, "name": "Lakeside meeting point" },
+  "journeys": [
+    {"id": "cyber-towers-raidurg", "from": ["Cyber Towers", 17.45013, 78.38088], "to": ["Raidurg Metro Station", 17.44218, 78.37718]},
+    {"id": "raidurg-gachibowli", "from": ["Raidurg Metro Station", 17.44218, 78.37718], "to": ["Gachibowli Junction", 17.43900, 78.36370]},
+    {"id": "gachibowli-dlf", "from": ["Gachibowli Junction", 17.43900, 78.36370], "to": ["DLF bus stop", 17.44454, 78.35368]},
+    {"id": "gachibowli-financial-district", "from": ["Gachibowli Junction", 17.43900, 78.36370], "to": ["Financial District", 17.41298, 78.33863]},
+    {"id": "financial-district-kokapet", "from": ["Financial District", 17.41298, 78.33863], "to": ["Kokapet", 17.39486, 78.33652]},
+    {"id": "madhapur-jubilee-hills", "from": ["Madhapur", 17.44089, 78.39163], "to": ["Jubilee Hills Check Post", 17.42660, 78.41555]},
+    {"id": "jubilee-hills-banjara-hills", "from": ["Jubilee Hills Check Post", 17.42660, 78.41555], "to": ["Banjara Hills", 17.41775, 78.43990]},
+    {"id": "kondapur-hitec-city", "from": ["Kondapur", 17.45879, 78.37306], "to": ["HITEC City", 17.45081, 78.38345]}
+  ],
   "routes": {
     "loop": [852638378, 852586032, 852586036, 1189633189, 852586035, 1201412881, 852638378],
     "leaveToMadhapur": [852638378, 852586032, 892933545, 1386567958],
     "joinFromMindspace": [1150094627, 892933544, 852586035, 1201412881],
     "hitec": [687564590, 477491164, 435248368, 581459345, 609663731, 563788682, 687564590],
+    "corridor": [314808459, 313352846, 1334236322, 563605074, 1209035338, 313352130, 314808459],
     "bridgeToHitec": [852586035, 687564590, 435248368],
     "bioDiversityLevel1": [1331920304, 477491164],
     "bioDiversityLevel2": [761521220, 477491164],

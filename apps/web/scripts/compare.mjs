@@ -14,6 +14,15 @@ const VIEWS = {
   bridge: { from: [-150, 7, 190], at: [0, 22, 20] },
   deck: { from: [-190, 9.5, 73], at: [-60, 18, 40] },
   lake: { from: [-128, 1.8, 5], at: [60, 6, 60] },
+  towers: { from: [-985, 1.8, -2146], at: [-918, 17, -2060], route: 'corridor', start: 60 },
+  towersAir: { from: [-820, 62, -2190], at: [-918, 14, -2060], route: 'corridor', start: 60 },
+  crossing: { from: [-868, 7, -2222], at: [-935, 4, -2110], route: 'corridor', start: 60 },
+  board: { from: [-1318, 14, -1190], at: [-1341, 13.5, -1184], route: 'corridor', start: 960 },
+  names: { from: [-900, 25, -2010], at: [-850, 16, -1980], route: 'corridor', start: 60 },
+  metroRoad: { start: 420, route: 'corridor' },
+  raidurg: { from: [-1316, 1.8, -1262], at: [-1350, 11, -1160], route: 'corridor', start: 960 },
+  raidurgAir: { from: [-1262, 55, -1290], at: [-1352, 8, -1130], route: 'corridor', start: 960 },
+  mindspace: { start: 1010, route: 'corridor' },
   sunset: { from: [-150, 7, 190], at: [0, 22, 20], query: 'time=sunset' },
   night: { from: [-150, 7, 190], at: [0, 22, 20], query: 'time=night' },
 };
@@ -34,8 +43,8 @@ try {
   let loaded = null, styled = null;
   for (const [key, view] of Object.entries(VIEWS)) {
     if (only && !only.includes(key)) continue;
-    const query = [`debug&start=${view.start ?? 300}`, view.query, flag('query')].filter(Boolean).join('&');
-    if (query !== loaded) {
+    const query = [`debug&start=${view.start ?? 300}`, view.route && `route=${view.route}`, view.query, flag('query')].filter(Boolean).join('&');
+    if (query !== loaded || !view.from) {
       await page.goto(`http://127.0.0.1:${port}/?${query}`);
       await page.getByTestId('road').waitFor({ timeout: 60000 });
       await page.waitForTimeout(2500);

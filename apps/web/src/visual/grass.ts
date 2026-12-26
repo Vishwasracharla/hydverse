@@ -1,32 +1,38 @@
 import * as THREE from 'three';
 
-/** Half-metre grid over the finished area that says which ground is of one kind. */
-export class Mask {
-  private static readonly across = 2048;
-  private static readonly size = 0.5;
-  private static readonly from = -512;
-  private readonly cells: Uint8Array;
+const ACROSS = 2048;
+const CELL = 0.5;
 
-  /** Takes triangles in centimetres. */
-  constructor(p: readonly number[]) {
-    const { across, size, from } = Mask;
-    const c = document.createElement('canvas');
-    c.width = c.height = across;
-    const g = c.getContext('2d', { willReadFrequently: true })!;
-    g.beginPath();
-    for (let i = 0; i < p.length; i += 9) {
-      for (const k of [0, 3, 6]) g[k ? 'lineTo' : 'moveTo']((p[i + k]! / 100 - from) / size, (p[i + k + 2]! / 100 - from) / size);
-      g.closePath();
-    }
-    g.fill();
-    const data = g.getImageData(0, 0, across, across).data;
-    this.cells = Uint8Array.from({ length: across * across }, (_, i) => (data[i * 4 + 3]! > 120 ? 1 : 0));
+/** Marks half-metre squares covered by triangles given in centimetres. One bit each. */
+export function cells(p: readonly number[], from: readonly [number, number]): Uint8Array {
+  const g = new OffscreenCanvas(ACROSS, ACROSS).getContext('2d', { willReadFrequently: true })!;
+  g.beginPath();
+  for (let i = 0; i < p.length; i += 9) {
+    for (const k of [0, 3, 6]) g[k ? 'lineTo' : 'moveTo']((p[i + k]! / 100 - from[0]) / CELL, (p[i + k + 2]! / 100 - from[1]) / CELL);
+    g.closePath();
   }
+  g.fill();
+  const data = g.getImageData(0, 0, ACROSS, ACROSS).data, out = new Uint8Array((ACROSS * ACROSS) / 8);
+  for (let i = 0; i < ACROSS * ACROSS; i++) if (data[i * 4 + 3]! > 120) out[i >> 3]! |= 1 << (i & 7);
+  return out;
+}
 
+/** Says which ground in the loaded zones is of one kind. */
+export class Mask {
+  private readonly parts = new Map<string, { x: number; z: number; cells: Uint8Array }>();
+
+  add(id: string, from: readonly [number, number], marked: Uint8Array): void {
+    this.parts.set(id, { x: from[0], z: from[1], cells: marked });
+  }
+  remove(id: string): void {
+    this.parts.delete(id);
+  }
   has(x: number, z: number): boolean {
-    const { across, size, from } = Mask;
-    const [i, j] = [Math.floor((x - from) / size), Math.floor((z - from) / size)];
-    return i >= 0 && j >= 0 && i < across && j < across && this.cells[j * across + i] === 1;
+    for (const p of this.parts.values()) {
+      const i = Math.floor((x - p.x) / CELL), j = Math.floor((z - p.z) / CELL);
+      if (i >= 0 && j >= 0 && i < ACROSS && j < ACROSS) return ((p.cells[(j * ACROSS + i) >> 3]! >> (i & 7)) & 1) === 1;
+    }
+    return false;
   }
 }
 

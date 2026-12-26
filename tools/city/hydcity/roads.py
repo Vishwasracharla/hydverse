@@ -11,6 +11,7 @@ import numpy as np
 from shapely import unary_union
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.prepared import prep
+from shapely.strtree import STRtree
 
 LANE = 3.3
 # Used only when a way has neither a width nor a lane count: (one-way, two-way) metres.
@@ -132,6 +133,52 @@ def build_graph(ways: dict, nodes: dict, bounds: Polygon) -> tuple[list[Edge], l
                 start, points = m, [q]
         # The final node always has uses >= 2, so nothing is left over.
     return edges, cuts
+
+
+def fit_widths(edges: list[Edge], fixed: set[int], rails: list[LineString]) -> dict:
+    """Narrows dual carriageways that would overlap.
+
+    The source maps each carriageway's centre line, so the measured gap between the two limits how wide they can be.
+    Also counts on which side the opposite carriageway lies, which shows whether the source agrees with driving on the left.
+    """
+    use = [e for e in edges if e.oneway and e.tags["highway"] in MAJOR and e.width_source != "width"]
+    lines = [LineString(e.points) for e in use]
+    tree, gaps, sides = STRtree(lines), defaultdict(list), {"right": 0, "left": 0}
+    track = unary_union(rails) if rails else None
+    for i, (e, line) in enumerate(zip(use, lines)):
+        for s in np.arange(4, line.length, 9.0):
+            p, q = (np.array(line.interpolate(v).coords[0]) for v in (s, min(line.length, s + 0.5)))
+            d = (q - p) / max(1e-6, np.linalg.norm(q - p))
+            right = np.array([-d[1], d[0]])
+            best = None
+            for side, name in ((right, "right"), (-right, "left")):
+                ray = LineString([p, p + side * 26])
+                for j in tree.query(ray):
+                    j = int(j)
+                    if j == i or not lines[j].intersects(ray):
+                        continue
+                    hit = ray.intersection(lines[j]).representative_point()
+                    t = lines[j].project(hit)
+                    a, b = (np.array(lines[j].interpolate(v).coords[0]) for v in (max(0, t - 0.5), t + 0.5))
+                    f = (b - a) / max(1e-6, np.linalg.norm(b - a))
+                    gap = math.dist(p, hit.coords[0])
+                    if f @ d < -0.94 and gap > 5 and (best is None or gap < best[0]):
+                        best = (gap, name)
+            if best:
+                sides[best[1]] += 1
+                if best[1] == "right":
+                    under = track is not None and track.distance(Point(*p)) < 13
+                    gaps[e.way].append(best[0] - (2.4 if under else 1.6))
+    narrowed = {}
+    for e in use:
+        room = gaps.get(e.way)
+        if e.way in fixed or not room or len(room) < 2:
+            continue
+        limit = max(5.6, float(np.percentile(room, 40)))
+        if limit < e.width - 0.2:
+            narrowed[e.way] = [round(e.width, 1), round(limit, 1)]
+            e.width, e.width_source = limit, "separation"
+    return {"narrowed": narrowed, "oppositeCarriagewaySide": sides}
 
 
 class Router:

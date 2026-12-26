@@ -137,7 +137,7 @@ export class Game {
     let fault: string | null = null;
     if (realistic) {
       try {
-        visuals = await Visuals.load(renderer, scene, settings.quality, settings.time, world.finish, settings.drawDistance);
+        visuals = await Visuals.load(renderer, scene, settings.quality, settings.time, world.finish, settings.drawDistance, [x, z]);
         world.useVisuals(visuals);
         if (visuals.library.missing.length) fault = `Some scenery could not load: ${visuals.library.missing.join(', ')}.`;
         else if (!visuals.district) fault = 'The finished area is missing. Run pnpm map:build.';
@@ -532,7 +532,7 @@ export class Game {
       this.follow.camera.position.copy(this.fixedView.from);
       this.follow.camera.lookAt(this.fixedView.at);
     }
-    this.visuals?.update(camera.position, this.fixedView ? camera.position.x : shown.x, this.fixedView ? 0 : shown.y, this.fixedView ? camera.position.z : shown.z, dt);
+    this.visuals?.update(camera.position, this.fixedView ? camera.position.x : shown.x, this.fixedView ? 0 : shown.y, this.fixedView ? camera.position.z : shown.z, dt, [shown.x + v.x * 6, shown.z + v.z * 6]);
     this.renderer.render(this.scene, camera);
 
     const mainMs = performance.now() - started;

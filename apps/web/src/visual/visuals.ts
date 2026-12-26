@@ -34,7 +34,7 @@ export class Visuals {
     scene.add(this.sky.root);
   }
 
-  static async load(renderer: THREE.WebGLRenderer, scene: THREE.Scene, quality: QualityName, time: TimeOfDay, map: { base: string; hash: string; tileSize: number; waterY: number } | null, distance: number): Promise<Visuals> {
+  static async load(renderer: THREE.WebGLRenderer, scene: THREE.Scene, quality: QualityName, time: TimeOfDay, map: { base: string; hash: string; tileSize: number; waterY: number } | null, distance: number, start: readonly [number, number] = [0, 0]): Promise<Visuals> {
     const v = new Visuals(renderer, scene, quality);
     try {
       const q = QUALITY[quality];
@@ -45,6 +45,7 @@ export class Visuals {
       v.facade = facadeMaterial(v.night, q.anisotropy);
       if (map) v.district = await District.load(v.library, map.base, map.hash, map.tileSize, surfaces, q, map.waterY);
       if (v.district) {
+        await v.district.preload(...start);
         scene.add(v.district.root);
         v.setQuality(quality);
       }
@@ -87,10 +88,10 @@ export class Visuals {
     return this.garage.create(kind);
   }
 
-  update(camera: THREE.Vector3, x: number, y: number, z: number, dt: number): void {
+  update(camera: THREE.Vector3, x: number, y: number, z: number, dt: number, ahead?: readonly [number, number]): void {
     this.clock.value += dt;
     this.sky.follow(camera, x, y, z);
-    this.district?.update(camera.x, camera.z);
+    this.district?.update(camera.x, camera.z, ahead);
   }
 
   dispose(): void {
