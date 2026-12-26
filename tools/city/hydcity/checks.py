@@ -1,0 +1,144 @@
+"""Checks against the source. A failed check fails the build."""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from shapely.geometry import LineString, Point
+from shapely.strtree import STRtree
+
+MIN_CLEARANCE = 4.8
+MAX_GRADE = 0.085
+
+
+def run(ctx: dict) -> dict:
+    results: list[dict] = []
+
+    def check(name: str, passed: bool, detail) -> None:
+        results.append({"name": name, "passed": bool(passed), "detail": detail})
+
+    edges, chains, nodes, ways = ctx["edges"], ctx["chains"], ctx["nodes"], ctx["ways"]
+    proj = ctx["proj"]
+
+    lon, lat = proj.lonlat(*proj.local(78.395, 17.43))
+    check("projection-round-trip", abs(lon - 78.395) < 1e-9 and abs(lat - 17.43) < 1e-9, [lon, lat])
+
+    for name, path in ctx["paths"].items():
+        check(f"route-{name}", path is not None, {
+            "metres": round(sum(edges[i].length for i, _ in path)) if path else None,
+            "ways": list(dict.fromkeys(edges[i].way for i, _ in path)) if path else None,
+        })
+        if path:
+            legal = all(f or not edges[i].oneway for i, f in path)
+            joined = all(
+                (edges[i].b if f else edges[i].a) == (edges[j].a if g else edges[j].b)
+                for (i, f), (j, g) in zip(path, path[1:])
+            )
+            check(f"route-{name}-legal", legal and joined, "one-way and node connectivity")
+
+    # Control points: compiled deck centreline against raw source nodes.
+    worst = 0.0
+    for c in chains.values():
+        for way in c.ways:
+            for n in ways[way]["nodes"]:
+                if not ctx["region"].contains(Point(nodes[n])):
+                    continue
+                worst = max(worst, c.line.distance(Point(nodes[n])))
+    check("deck-matches-source", worst < 0.01, {"worstMetres": round(worst, 4)})
+
+    grades = {c.id: round(float(np.max(np.abs(np.diff(c.heights) / np.diff(c.s)))), 4) for c in chains.values()}
+    check("grade", max(grades.values()) <= MAX_GRADE, grades)
+    ends = {c.id: [round(float(c.heights[0]), 3), round(float(c.heights[-1]), 3)] for c in chains.values()}
+    check("chains-touch-ground", all(min(abs(a), abs(b)) < 0.01 for a, b in ends.values()), ends)
+
+    lines = [LineString(e.points) for e in edges]
+    tree = STRtree(lines)
+    crossings, illegal = [], []
+    for i, e in enumerate(edges):
+        for j in tree.query(lines[i]):
+            j = int(j)
+            f = edges[j]
+            if j <= i or {e.a, e.b} & {f.a, f.b} or not lines[i].crosses(lines[j]):
+                continue
+            p = lines[i].intersection(lines[j]).representative_point()
+            h = [np.interp(l.project(p), [l.project(Point(q)) for q in g.points], g.heights) for l, g in ((lines[i], e), (lines[j], f))]
+            gap = round(abs(h[0] - h[1]) - 1.2, 2)
+            row = {"ways": [e.way, f.way], "x": round(p.x), "z": round(p.y), "clearance": gap}
+            (crossings if e.way in ctx["elevated"] or f.way in ctx["elevated"] else illegal).append(row)
+    check("stacked-clearance", crossings and all(c["clearance"] >= MIN_CLEARANCE for c in crossings), crossings)
+    check("no-unexplained-ground-crossings", not illegal, illegal)
+
+    encroach = []
+    for c in chains.values():
+        own = {e.a for e in edges if e.way in c.ways} | {e.b for e in edges if e.way in c.ways}
+        for k in range(len(c.s) - 1):
+            if not 0.3 < max(c.heights[k], c.heights[k + 1]) < MIN_CLEARANCE + 1.2:
+                continue
+            seg = LineString(c.points[k : k + 2])
+            for j in tree.query(seg.buffer(12)):
+                e = edges[int(j)]
+                if e.way in ctx["elevated"]:
+                    continue
+                overlap = c.width / 2 + e.width / 2 - seg.distance(lines[int(j)])
+                if overlap > 0.5 and not ({e.a, e.b} & own):
+                    encroach.append((c.id, e.way, round(overlap, 1)))
+    worst_by = {}
+    for a, b, o in encroach:
+        worst_by[(a, b)] = max(o, worst_by.get((a, b), 0))
+    side = [{"chain": a, "way": b, "overlapMetres": o} for (a, b), o in sorted(worst_by.items())]
+    ctx["report"]["groundRoadsUnderLowRamps"] = side
+
+    if "cableBridge" in ctx["fixes"]:
+        over = []
+        for c in chains.values():
+            wet = c.line.intersection(ctx["lake"])
+            if not wet.is_empty:
+                over.append({"chain": c.id, "metres": round(wet.length), "lowestDeck": round(min(c.height_at(*wet.interpolate(t, normalized=True).coords[0]) for t in (0, 0.5, 1)), 2)})
+        check("bridge-crosses-water", over and all(o["lowestDeck"] > ctx["fixes"]["waterY"] + 5 for o in over), over)
+
+    hits = 0
+    for name, line in ctx["routes"].items():
+        if line:
+            corridor = LineString([(x, z) for x, _, z in line]).buffer(1.2)
+            hits += sum(1 for p in [*ctx["piers"], *ctx["pylons"]] if corridor.distance(Point(p["x"], p["z"])) < 0.9 and _low(ctx, line, p))
+    check("routes-clear-of-piers", hits == 0, hits)
+
+    bad = []
+    seams = 0
+    size = ctx["config"]["tileSize"]
+    for c in chains.values():
+        seams += sum(1 for a, b in zip(c.points, c.points[1:]) if any(math.floor(a[k] / size) != math.floor(b[k] / size) for k in (0, 1)))
+    # Float32 tile-local storage must return the same world point from both sides.
+    for c in chains.values():
+        for p in np.vstack([c.left, c.right]):
+            q = np.round(p, 3)
+            for k in (0, 1):
+                t = math.floor(q[k] / size)
+                back = [float(np.float32(q[k] - o * size)) + o * size for o in (t, t - 1)]
+                if abs(back[0] - back[1]) > 1e-4:
+                    bad.append(back)
+    check("tile-seams", not bad, {"deckSeamsCrossed": seams, "mismatches": len(bad)})
+
+    area = {}
+    for layers in ctx["tiles"].layers.values():
+        for name in ("floor", "water"):
+            for tris, _, _ in layers.get(name, []):
+                e1, e2 = tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]
+                area[name] = area.get(name, 0) + float(np.abs(e1[:, 0] * e2[:, 2] - e1[:, 2] * e2[:, 0]).sum() / 2)
+    total = ctx["region"].area
+    check("ground-has-no-holes", abs(area.get("floor", 0) + area.get("water", 0) - total) < 1, {"missingSquareMetres": round(total - sum(area.values()), 3)})
+
+    m = ctx["fixes"].get("meetingPoint")
+    if m:
+        p = Point(m["x"], m["z"])
+        inside = [s for s, t, g in ctx["areas"] if "building" in t and g.distance(p) < 3]
+        road = ctx["ground_roads"].distance(p)
+        water = ctx["lake"].distance(p)
+        check("meeting-point-safe", not inside and road > 5 and 4 < water < 60, {"toRoad": round(road, 1), "toWater": round(water, 1), "buildings": inside})
+    return {"passed": all(r["passed"] for r in results), "results": results}
+
+
+def _low(ctx, line, p) -> bool:
+    """True when the route is on the ground here, or on the deck beside a pylon."""
+    near = min(line, key=lambda q: math.hypot(q[0] - p["x"], q[2] - p["z"]))
+    return near[1] < 1 or "topY" in p

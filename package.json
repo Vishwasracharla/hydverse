@@ -1,0 +1,21 @@
+{
+  "name": "hydverse",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "setup:local": "pnpm install --frozen-lockfile && pnpm --filter @hydverse/web exec playwright install --only-shell chromium",
+    "map:build": "uv run --project tools/city python -m hydcity",
+    "map:test": "uv run --project tools/city pytest -q tools/city/tests",
+    "dev": "pnpm --filter @hydverse/web dev",
+    "build": "pnpm --filter @hydverse/web build",
+    "preview": "pnpm --filter @hydverse/web preview",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "test": "pnpm -r --parallel test",
+    "test:laps": "pnpm --filter @hydverse/sim test:laps",
+    "test:e2e": "pnpm --filter @hydverse/web test:e2e",
+    "bench": "pnpm --filter @hydverse/web bench"
+  }
+}
