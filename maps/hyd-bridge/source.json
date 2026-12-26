@@ -1,0 +1,38 @@
+{
+  "id": "hyd-bridge",
+  "description": "Durgam Cheruvu Cable Bridge corridor, Madhapur to Jubilee Hills",
+  "source": "OpenStreetMap through the Overpass API",
+  "url": "https://overpass-api.de/api/interpreter",
+  "license": "ODbL 1.0",
+  "attribution": "© OpenStreetMap contributors",
+  "licenseUrl": "https://www.openstreetmap.org/copyright",
+  "snapshot": "2026-12-26T00:00:00Z",
+  "bbox": {
+    "south": 17.422,
+    "west": 78.373,
+    "north": 17.44,
+    "east": 78.4115
+  },
+  "sha256": "ccb18e59d8a563298e2da9b3c06d86cbae1b03a2b9c9cdfad4888bc55fb3d948",
+  "projection": "EPSG:32644",
+  "origin": {
+    "lon": 78.39,
+    "lat": 17.432
+  },
+  "tileSize": 256,
+  "tiles": {
+    "minX": -5,
+    "maxX": 7,
+    "minZ": -3,
+    "maxZ": 3
+  },
+  "knownGaps": [
+    "OpenStreetMap has no elevation here. Ground is flat, and every deck, ramp and water height is hand-authored.",
+    "Almost all building heights are missing, so they are estimated from footprint size.",
+    "No road has a width tag. Widths come from lane counts or road class.",
+    "Pylon position, pylon shape, cable count and cable layout are estimates. Published pylon heights disagree (50 m and 57 m).",
+    "The Mindspace underpass and most of the Bio-Diversity flyovers lie outside the boundary. The short piece of the Level 2 flyover inside it is drawn at ground level.",
+    "Five ground roads beside the ends of the ramps lose up to 3 m of width, because the source gives centrelines but no widths. The build report lists them.",
+    "Metro viaduct, footpaths, steps, trees, signals and signs are not built."
+  ]
+}
