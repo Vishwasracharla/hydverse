@@ -67,7 +67,7 @@ interface Style {
 }
 const STYLES = styles as unknown as Record<Kind, Style>;
 /** Office glass here is mostly blue. */
-const BLUE = ['#1f4f8c', '#2a5f9c', '#254a70', '#35617f', '#2b5560', '#27424f'];
+const BLUE = ['#35566f', '#3f647f', '#30475a', '#426270', '#38545c', '#27424f'];
 const GLASS = ['#27424f', '#1e3340', '#35525a', '#43586a', '#2b3f3a'];
 const DOORS = ['#5a3a22', '#3b4a50', '#6d2e22', '#8a8f92'];
 

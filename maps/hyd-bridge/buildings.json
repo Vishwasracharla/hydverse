@@ -82,7 +82,7 @@
    ]
   },
   "way/558276571": {
-   "glass": "#2c62a3",
+   "glass": "#41698f",
    "facade": "sheer",
    "why": "smooth blue glass in the photograph",
    "references": [
@@ -95,7 +95,7 @@
    ]
   },
   "way/852979201": {
-   "glass": "#2c62a3",
+   "glass": "#41698f",
    "facade": "sheer",
    "why": "smooth blue glass in the photograph",
    "references": [
@@ -108,7 +108,7 @@
    ]
   },
   "way/852979202": {
-   "glass": "#2c62a3",
+   "glass": "#41698f",
    "facade": "sheer",
    "why": "smooth blue glass in the photograph",
    "references": [
@@ -124,7 +124,7 @@
    "kind": "tower",
    "height": 95,
    "heightFrom": "estimated from the proportions of the tower in the photograph",
-   "glass": "#1f5bb0",
+   "glass": "#3a6aa0",
    "facade": "sheer",
    "why": "smooth blue glass with rounded corners",
    "references": [

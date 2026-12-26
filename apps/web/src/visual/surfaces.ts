@@ -96,15 +96,15 @@ export function surface(o: SurfaceOptions): THREE.MeshStandardMaterial {
         #ifdef SURFACE_WORN
           sPool = uWet * smoothstep(0.56, 0.74, blotch(flatAt / 4.7 + 3.0) * 0.7 + blotch(flatAt / 1.3) * 0.3 + uWet * 0.08) * level;
         #endif
-        tone *= 1.0 - uWet * (0.16 + 0.3 * level);
+        tone *= 1.0 - uWet * (0.16 + 0.42 * level);
         diffuseColor.rgb *= tone;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(roughness * (0.82 + 0.36 * (1.0 - broad)), 0.05, 1.0);
         #ifdef SURFACE_WORN
           roughnessFactor -= 0.22 * oil;
-          roughnessFactor = mix(roughnessFactor, 0.34, uWet * 0.8 * level);
-          roughnessFactor = mix(roughnessFactor, 0.04, sPool);
+          roughnessFactor = mix(roughnessFactor, 0.55, uWet * 0.8 * level);
+          roughnessFactor = mix(roughnessFactor, 0.12, sPool);
         #else
-          roughnessFactor = mix(roughnessFactor, 0.45, uWet * 0.7 * level);
+          roughnessFactor = mix(roughnessFactor, 0.6, uWet * 0.7 * level);
         #endif`)
       .replace('#include <normal_fragment_maps>', `
         #ifdef SURFACE_BUMP
@@ -144,7 +144,7 @@ export async function citySurfaces(library: Library): Promise<Record<SurfaceName
     granite: surface({ ...of(granite), metres: 2.6, tint: '#cfc2b4', roughness: 0.6 }),
     // Paint wears through with the road under it.
     paint: surface({ colour: asphalt![0], metres: 2.1, tint: '#ffffff', roughness: 0.7, material: { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, emissive: '#fff', emissiveIntensity: 0.05 } }),
-    hedge: surface({ ...of(grass), metres: 0.9, vertexColors: true, bumps: 1.6, tint: [0.75, 1.15, 0.5], roughness: 1 }),
+    hedge: surface({ ...of(grass), metres: 0.7, vertexColors: true, bumps: 1.6, tint: [1.25, 1.35, 1.2], roughness: 1 }),
     metal: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.45, metalness: 0.55 }),
   };
 }

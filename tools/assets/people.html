@@ -1,0 +1,107 @@
+<!doctype html><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+// Reads the people and their moves, keeps the bones that matter, and bakes every move into bone matrices for each person.
+import * as T from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { TGALoader } from 'three/addons/loaders/TGALoader.js';
+const KEEP = ['Bip01', 'Bip01_Pelvis', 'Bip01_Spine', 'Bip01_Spine1', 'Bip01_Spine2', 'Bip01_Neck', 'Bip01_Head', ...['L', 'R'].flatMap((s) => ['Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Finger1', 'Finger2', 'Thigh', 'Calf', 'Foot', 'Toe0'].map((b) => `Bip01_${s}_${b}`))];
+const fbx = new FBXLoader(), at = '/cache/rocketbox/';
+const V = () => new T.Vector3(), Q = () => new T.Quaternion();
+
+/** Turns a chain of bones a little at a time until its end reaches a place. */
+function reach(chain, end, target, steps = 40) {
+  for (let i = 0; i < steps; i++) for (const bone of [...chain].reverse()) {
+    bone.updateWorldMatrix(true, true);
+    const o = bone.getWorldPosition(V()), a = end.getWorldPosition(V()).sub(o).normalize(), b = target.clone().sub(o).normalize();
+    const turn = Q().setFromUnitVectors(a, b).slerp(Q(), 0.6), parent = bone.parent.getWorldQuaternion(Q());
+    bone.quaternion.premultiply(parent.clone().invert().multiply(turn).multiply(parent));
+    bone.updateWorldMatrix(false, true);
+  }
+}
+
+const b64 = (typed) => { const u = new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
+
+window.person = async (file, clips) => {
+  const g = await fbx.loadAsync(`${at}${file}.fbx`);
+  let mesh;
+  g.traverse((o) => { if (o.isSkinnedMesh) mesh = o; o.name = o.name.replace(/^Bip\d+/, 'Bip01'); });
+  g.updateMatrixWorld(true);
+  const bones = [], skinned = mesh.skeleton.bones;
+  g.traverse((o) => { if (o.isBone) bones.push(o); });
+  const index = new Map(bones.map((b, i) => [b.name, i]));
+  const root = bones[index.get('Bip01')];
+  const kept = KEEP.map((n) => bones[index.get(n)]);
+  if (kept.some((b) => !b)) throw new Error(`${file} lacks ${KEEP.filter((n) => !index.has(n))}`);
+  // Fingers and the face follow the nearest bone that is kept.
+  const to = skinned.map((b) => { let p = b; while (p && !KEEP.includes(p.name)) p = p.parent; return KEEP.indexOf(p?.name ?? 'Bip01'); });
+  const geo = mesh.geometry, n = geo.attributes.position.count, mats = [].concat(mesh.material);
+  const part = new Uint8Array(n);
+  for (const r of geo.groups) part.fill(r.materialIndex, r.start, r.start + r.count);
+  const names = mats.map((m) => /opacity/.test(m.name) ? 2 : /head/.test(m.name) ? 1 : 0), tall = names.includes(2) ? 1024 : 512;
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = tall;
+  const x = c.getContext('2d');
+  for (const [i, m] of mats.entries()) {
+    const t = await new TGALoader().loadAsync(`${at}${m.name}_color.tga`), im = t.image;
+    const s = document.createElement('canvas');
+    s.width = im.width; s.height = im.height;
+    s.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.data), im.width, im.height), 0, 0);
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(s, names[i] === 1 ? 512 : 0, names[i] === 2 ? 512 : 0, 512, 512);
+  }
+  const position = new Float32Array(n * 3), normal = new Float32Array(n * 3), uv = new Float32Array(n * 2), joint = new Uint8Array(n * 4), weight = new Uint8Array(n * 4);
+  const nm = new T.Matrix3().getNormalMatrix(mesh.matrixWorld), v = V();
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(geo.attributes.position, i).applyMatrix4(mesh.matrixWorld).multiplyScalar(0.01).toArray(position, i * 3);
+    v.fromBufferAttribute(geo.attributes.normal, i).applyMatrix3(nm).normalize().toArray(normal, i * 3);
+    const k = names[part[i]], a = geo.attributes.uv.getX(i), b = 1 - geo.attributes.uv.getY(i);
+    uv[i * 2] = (k === 1 ? 0.5 : 0) + Math.min(0.998, Math.max(0.002, a)) * 0.5;
+    uv[i * 2 + 1] = ((k === 2 ? 512 : 0) + Math.min(0.998, Math.max(0.002, b)) * 512) / tall;
+    const sum = new Map();
+    for (let q = 0; q < 4; q++) { const w = geo.attributes.skinWeight.getComponent(i, q); if (w > 0) { const b = to[geo.attributes.skinIndex.getComponent(i, q)]; sum.set(b, (sum.get(b) ?? 0) + w); } }
+    const top = [...sum].sort((p, q) => q[1] - p[1]), all = top.reduce((s, p) => s + p[1], 0) || 1;
+    let left = 255;
+    top.forEach(([b, w], q) => { joint[i * 4 + q] = b; const u = q === top.length - 1 ? left : Math.round((w / all) * 255); weight[i * 4 + q] = u; left -= u; });
+  }
+  const bind = kept.map((b) => b.matrixWorld.clone().invert());
+  const rest = bones.map((b) => [b, b.quaternion.clone(), b.position.clone()]);
+  const hip = root.position.y;
+  const frames = [], table = {};
+  const M = new T.Matrix4(), cm = new T.Matrix4().makeScale(0.01, 0.01, 0.01), m = new T.Matrix4().makeScale(100, 100, 100);
+  const shoot = () => {
+    g.updateMatrixWorld(true);
+    // Three rows of each matrix, for points in metres
+    for (const [i, b] of kept.entries()) { M.multiplyMatrices(b.matrixWorld, bind[i]).premultiply(cm).multiply(m); const e = M.elements; frames.push(e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]); }
+  };
+  for (const [name, spec] of Object.entries(clips)) {
+    for (const [b, q, p] of rest) { b.quaternion.copy(q); b.position.copy(p); }
+    const src = await fbx.loadAsync(`${at}${spec.file}.max.fbx`), clip = src.animations[0];
+    for (const t of clip.tracks) t.name = t.name.replace(/^Bip\d+/, 'Bip01');
+    const track = new Map(clip.tracks.map((t) => [t.name, t.createInterpolant ? t.createInterpolant() : null]));
+    const long = Math.min(clip.duration, spec.seconds ?? 99), count = spec.still ? 1 : Math.max(2, Math.round(long * spec.fps));
+    const move = clip.tracks.find((t) => t.name === 'Bip01.position'), first = move.values.slice(0, 3), last = move.values.slice(-3);
+    const start = frames.length / (KEEP.length * 12);
+    for (let f = 0; f < count; f++) {
+      const t = (f / count) * long;
+      for (const b of kept) { const q = track.get(`${b.name}.quaternion`)?.evaluate(t); if (q) b.quaternion.fromArray(q).normalize(); }
+      const p = track.get('Bip01.position').evaluate(t), k = t / clip.duration, size = hip / (spec.hip ?? 89.8);
+      // The walk itself is taken out. The game moves the person.
+      root.position.set((p[0] - first[0] - (last[0] - first[0]) * k) * size, p[1] * size, (p[2] - first[2] - (last[2] - first[2]) * k) * size);
+      if (spec.hands) {
+        g.updateMatrixWorld(true);
+        for (const [side, s] of [['L', 1], ['R', -1]]) {
+          const bone = (b) => bones[index.get(`Bip01_${side}_${b}`)], from = root.getWorldPosition(V());
+          const goal = ([u, y, w]) => from.clone().add(new T.Vector3(u * s * 100, y * 100, w * 100));
+          reach([bone('UpperArm'), bone('Forearm')], bone('Hand'), goal(spec.hands));
+          if (spec.feet) reach([bone('Thigh'), bone('Calf')], bone('Foot'), goal(spec.feet));
+        }
+      }
+      shoot();
+    }
+    table[name] = { start, count, fps: spec.fps, metresPerSecond: Math.round((Math.hypot(last[0] - first[0], last[2] - first[2]) / clip.duration) * size0(spec, hip)) / 100 };
+  }
+  return { n, position: b64(position), normal: b64(normal), uv: b64(uv), joint: b64(joint), weight: b64(weight), picture: c.toDataURL('image/png'), frames: b64(new Float32Array(frames)), table, bones: KEEP.length };
+};
+const size0 = (spec, hip) => hip / (spec.hip ?? 89.8);
+window.ready = true;
+</script>

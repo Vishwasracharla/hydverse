@@ -14,7 +14,9 @@ import {
 import type { OnlineRoom } from './online';
 import { internalSize, type BenchPlan, type GraphicsSettings } from './settings';
 import { EngineSound } from './sound';
+import { Acting, type People } from '../visual/people';
 import { SoloTraffic } from './traffic';
+import { Walkers } from './walkers';
 import { Visuals } from '../visual/visuals';
 import { QUALITY } from '../visual/quality';
 import type { World } from './world';
@@ -93,9 +95,12 @@ interface Figure {
   tag: THREE.Sprite | null;
   track: Track;
   stride: number;
+  /** The realistic person drawn in its place */
+  acting: Acting | null;
   /** Metres the figure stands above the flat ground, on a footpath */
   lift: number;
 }
+const PLACE = new THREE.Matrix4(), CENTRE = new THREE.Vector3();
 const SHIRTS = ['#5aa9e6', '#e0607e', '#7bc86c', '#b28ae0', '#f4844c', '#4fc1b0'];
 
 /** Owns the animation loop. React receives a snapshot four times a second and never per-frame state. */
@@ -118,6 +123,8 @@ export class Game {
   private readonly beacon = createBeacon();
   /** Null in rooms and in the test scene */
   private readonly traffic: SoloTraffic | null;
+  private readonly walkers: Walkers | null;
+  private readonly riders = new Map<number, Acting>();
   private bench: BenchmarkRun | null = null;
   private lastFrameMs: number | null = null;
   private lastHudMs = 0;
@@ -188,6 +195,11 @@ export class Game {
       this.net = null;
       this.player = this.addSoloWorld();
     }
+    const people = visuals?.people, district = visuals?.district, relief = world.finish?.relief;
+    this.walkers = people && district && relief ? new Walkers(people, {
+      path: (x, z) => district.footpath(x, z),
+      height: (x, z) => relief.height(x, z) + 0.15,
+    }, QUALITY[settings.quality].walkers) : null;
     this.traffic = online || world.id !== 'hyd-bridge' ? null : new SoloTraffic(world, sim, scene, visuals?.library ?? null, this.follow.camera);
     this.actors = sim.vehicles.map((vehicle) => {
       const model = visuals?.vehicle(vehicle.kind) ?? createVehicleModel(vehicle.kind);
@@ -490,7 +502,7 @@ export class Game {
       const tag = mine ? null : createNameTag(name!);
       this.scene.add(model.root);
       if (tag) this.scene.add(tag);
-      this.figures.set(id, { player, name: name ?? '', model, tag, track: new Track(), stride: 0, lift: 0 });
+      this.figures.set(id, { player, name: name ?? '', model, tag, track: new Track(), stride: 0, lift: 0, acting: this.visuals?.people ? new Acting(mine ? 0 : this.visuals.people.kindOf(id)) : null });
     }
   }
 
@@ -579,6 +591,45 @@ export class Game {
     }
   }
 
+  /** Draws every person: players, drivers in the traffic and people on the footpaths. */
+  private crowd(people: People, dt: number): void {
+    const eye = this.follow.camera.position, mine = this.player.seat?.vehicle;
+    people.begin();
+    for (const f of this.figures.values()) {
+      const seat = f.player.seat, { root } = f.model, acting = f.acting!;
+      root.visible = false;
+      if (this.follow.inside && f.player === this.player) continue;
+      if (seat) {
+        if (seat.vehicle.kind === 'car') continue; // The low roof leaves no room for a grown person.
+        const a = this.actors.find((x) => x.vehicle === seat.vehicle)!, [x, y, z] = seat.vehicle.spec.seats[seat.name];
+        a.model.body.updateWorldMatrix(true, false);
+        acting.play(people, seat.name === 'driver' ? 'ride' : 'sit', dt);
+        PLACE.makeTranslation(x, y + restHeight(seat.vehicle.kind) - 0.6, z + 0.12).premultiply(a.model.body.matrixWorld);
+      } else {
+        const { speed } = f.player;
+        acting.play(people, speed > 2.6 ? 'run' : speed > 0.15 ? 'walk' : 'idle', dt, speed);
+        root.updateWorldMatrix(true, false);
+        PLACE.copy(root.matrixWorld);
+      }
+      people.add(acting, PLACE, eye.distanceTo(CENTRE.setFromMatrixPosition(PLACE)));
+    }
+    const riding = new Set<number>();
+    for (const r of this.traffic?.riders ?? []) {
+      let acting = this.riders.get(r.id);
+      if (!acting) this.riders.set(r.id, (acting = new Acting([0, 1, 2, 3, 4][r.id % 5]!)));
+      acting.play(people, r.sits, dt);
+      people.add(acting, r.seat, r.away);
+      riding.add(r.id);
+    }
+    if (this.riders.size > 80) for (const id of this.riders.keys()) if (!riding.has(id)) this.riders.delete(id);
+    if (this.walkers) {
+      this.walkers.count = QUALITY[this.settings.quality].walkers;
+      const at = this.fixedView ? eye : this.shown;
+      this.walkers.update(dt, eye, at, mine ? { x: this.shown.x, z: this.shown.z, speed: mine.speed } : null);
+    }
+    people.end();
+  }
+
   private frame(now: number): void {
     const deltaMs = this.lastFrameMs === null ? 0 : now - this.lastFrameMs;
     this.lastFrameMs = now;
@@ -606,7 +657,8 @@ export class Game {
       this.follow.camera.lookAt(this.fixedView.at);
     }
     this.visuals?.update(camera.position, this.fixedView ? camera.position.x : shown.x, this.fixedView ? this.world.provider.ground?.(camera.position.x, camera.position.z) ?? 0 : shown.y, this.fixedView ? camera.position.z : shown.z, dt, [shown.x + v.x * 6, shown.z + v.z * 6]);
-    this.traffic?.show(alpha, this.visuals?.dark ?? false);
+    this.traffic?.show(alpha, this.visuals?.dark ?? false, !!this.visuals?.people);
+    if (this.visuals?.people) this.crowd(this.visuals.people, Math.min(dt, 0.1));
     this.renderer.render(this.scene, camera);
 
     const mainMs = performance.now() - started;

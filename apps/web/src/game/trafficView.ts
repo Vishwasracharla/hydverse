@@ -10,6 +10,8 @@ const MOST = 32;
 const REACH: Record<TrafficModel['id'], number> = { compact: 260, sedan: 260, suv: 260, auto: 230, bike: 150 };
 /** Where the driver sits, for vehicles in which one can be seen */
 const DRIVERS: Partial<Record<TrafficModel['id'], readonly [number, number, number]>> = { bike: [0, 0.16, 0.22], auto: [0, -0.42, -0.05] };
+/** Where the feet of a seated person would be, so that the hips meet the saddle */
+const SEATS: Partial<Record<TrafficModel['id'], readonly [number, number, number]>> = { bike: [0, 0.34, 0.24], auto: [0, -0.02, 0] };
 /** This one was modelled the other way round. */
 const BACKWARD: TrafficModel['id'] = 'suv';
 /** Parts large enough to matter in the shadow */
@@ -164,7 +166,11 @@ export class TrafficView {
     this.poses = next;
   }
 
-  show(alpha: number, camera: THREE.Camera, dark: boolean): void {
+  /** Drivers in view, for the crowd to draw. The simple figure is used when nobody takes them. */
+  readonly riders: { id: number; seat: THREE.Matrix4; sits: 'ride' | 'drive'; away: number }[] = [];
+
+  show(alpha: number, camera: THREE.Camera, dark: boolean, crowd: boolean): void {
+    this.riders.length = 0;
     const { at, fitted, p, q, size, look } = this;
     camera.getWorldDirection(look);
     for (const { meshes } of this.sets.values()) for (const m of meshes) m.count = 0;
@@ -180,7 +186,9 @@ export class TrafficView {
       if (dx * dx + dz * dz > reach * reach || dx * look.x + dy * look.y + dz * look.z < -25) continue;
       q.slerpQuaternions(before.q, after.q, alpha);
       at.compose(p, q, this.one);
-      for (const m of meshes) put(m, at);
+      const seat = crowd ? SEATS[v.model.id] : undefined, away = Math.hypot(dx, dy, dz);
+      for (const m of meshes) if (!(seat && (m.material as THREE.Material).name === 'Driver')) put(m, at);
+      if (seat && away < 90) this.riders.push({ id: v.id, seat: at.clone().multiply(fitted.makeTranslation(...seat)), sits: v.model.id === 'bike' ? 'ride' : 'drive', away });
       fitted.compose(p, q, size.set(...v.model.half));
       put(this.shade, fitted);
       for (const { place, front } of lamps) {

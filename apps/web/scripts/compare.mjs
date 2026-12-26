@@ -40,7 +40,7 @@ const stats = {};
 try {
   const { port } = server.httpServer.address();
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !m.text().includes('ReadPixels') && console.log(m.type(), m.text().slice(0, 900)));
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !m.text().includes("ReadPixels") && console.log(m.type(), m.text().slice(0, 900)));
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   let loaded = null, styled = null;
   for (const [key, view] of Object.entries(views)) {

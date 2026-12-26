@@ -84,8 +84,10 @@ export class SoloTraffic {
     return { ...input, throttle: vehicle.speed > 0.4 ? -1 : 0 };
   }
 
-  show(alpha: number, dark: boolean): void {
-    if (this.level !== 'off') this.view?.show(alpha, this.camera, dark);
+  get riders() { return this.level === 'off' ? [] : this.view?.riders ?? []; }
+
+  show(alpha: number, dark: boolean, crowd: boolean): void {
+    if (this.level !== 'off') this.view?.show(alpha, this.camera, dark, crowd);
     if (this.view) this.view.root.visible = this.level !== 'off';
   }
 

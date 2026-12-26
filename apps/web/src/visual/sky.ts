@@ -8,12 +8,12 @@ interface Look { picture: Picture; /** The sun stands in the east before noon. *
 type Picture = 'afternoon' | 'sunset' | 'night' | 'noon' | 'morning' | 'overcast' | 'dusk';
 /** haze is the colour of far things away from the sun, glow the same towards it. clear is the distance in metres at which haze hides about two thirds. */
 const LOOK: Record<TimeOfDay, Look> = {
-  dawn: { picture: 'dusk', east: true, sun: '#ffb88a', strength: 1.5, high: 0.13, fill: 0.5, env: 1, exposure: 1.1, hemi: ['#b4c2e4', '#75614f'], sky: 1, haze: '#a3aab8', glow: '#e3c0a2', clear: 1500, dark: 0.35 },
+  dawn: { picture: 'dusk', east: true, sun: '#ffb88a', strength: 1.5, high: 0.13, fill: 1.7, env: 0.25, exposure: 1.1, hemi: ['#b9c9e2', '#6f6250'], sky: 1, haze: '#a3aab8', glow: '#e3c0a2', clear: 1500, dark: 0.35 },
   morning: { picture: 'morning', east: true, sun: '#fff0d8', strength: 5.6, high: 0.62, fill: 0.3, env: 0.62, exposure: 0.84, hemi: ['#c4d8f0', '#8a6a4c'], sky: 1, haze: '#b9c7d3', glow: '#d3d6d4', clear: 2700, dark: 0 },
   noon: { picture: 'noon', sun: '#fff6e8', strength: 6, high: 0.84, fill: 0.3, env: 0.6, exposure: 0.8, hemi: ['#c0d6f2', '#8d6f52'], sky: 1, haze: '#b3c3d2', glow: '#c3cdd6', clear: 3400, dark: 0 },
   afternoon: { picture: 'afternoon', sun: '#ffd9ad', strength: 6.2, high: 0.5, fill: 0.28, env: 0.62, exposure: 0.88, hemi: ['#c4d8f0', '#8a6a4c'], sky: 1, haze: '#b4c0c9', glow: '#d8cdb8', clear: 2900, dark: 0 },
   sunset: { picture: 'sunset', sun: '#ff9a55', strength: 3.8, high: 0.2, fill: 0.26, env: 0.7, exposure: 0.85, hemi: ['#b9c6e6', '#7c5540'], sky: 0.86, haze: '#a99fa6', glow: '#e0aa7c', clear: 2400, dark: 0.3 },
-  dusk: { picture: 'dusk', sun: '#8fa4dd', strength: 0.35, high: 0.5, fill: 0.8, env: 0.75, exposure: 1, hemi: ['#6f86c0', '#5a4c44'], sky: 0.5, haze: '#4f5a78', glow: '#7d6d78', clear: 2200, dark: 0.85 },
+  dusk: { picture: 'dusk', sun: '#8fa4dd', strength: 0.35, high: 0.5, fill: 1.1, env: 0.22, exposure: 1, hemi: ['#6d8cc4', '#4a4a4c'], sky: 0.5, haze: '#46587a', glow: '#74707e', clear: 2200, dark: 0.85 },
   night: { picture: 'night', sun: '#9db4e6', strength: 0.7, high: 0.9, fill: 1.5, env: 0.3, exposure: 1.15, hemi: ['#46567e', '#4a3a2c'], sky: 0.12, haze: '#1f2230', glow: '#262736', clear: 1900, top: 0.75, dark: 1 },
   midnight: { picture: 'night', sun: '#8ea6dd', strength: 0.4, high: 1.1, fill: 0.9, env: 0.2, exposure: 1.1, hemi: ['#34446c', '#3a2f26'], sky: 0.16, haze: '#141824', glow: '#171b28', clear: 2100, top: 0.5, dark: 1 },
 };
@@ -27,7 +27,7 @@ function lookAt(time: TimeOfDay, weather: Weather): Look {
   if (weather === 'mist') return { ...l, strength: l.strength * 0.4, fill: l.fill * 1.8, haze: bright ? mixed(l.haze, '#c4c8ca', 0.7) : mixed(l.haze, '#4a4e58', 0.45), glow: bright ? mixed(l.glow, '#d2d0c8', 0.6) : mixed(l.glow, '#4d505a', 0.45), clear: 240, top: 0.55 };
   const heavy = weather === 'storm' ? 1 : weather === 'rain' ? 0.5 : 0;
   const grey = bright ? mixed('#aab0b5', '#7d858c', heavy) : mixed(l.haze, '#3a3f4a', 0.4);
-  return { ...l, picture: bright ? 'overcast' : l.picture, sun: '#e4e8ee', strength: l.strength * (0.12 - heavy * 0.05), fill: l.fill * (bright ? 2.6 : 1.1), env: bright ? 1 : l.env, exposure: bright ? 0.92 - heavy * 0.14 : l.exposure, sky: l.sky * (1 - heavy * 0.28) * (bright ? 1 : 0.5), haze: grey, glow: grey, clear: 2300 - heavy * 1500, top: bright ? 0.16 + heavy * 0.2 : l.top, dark: Math.max(l.dark, heavy * 0.35) };
+  return { ...l, picture: bright ? 'overcast' : l.picture, sun: '#e4e8ee', strength: l.strength * (0.12 - heavy * 0.05), fill: l.fill * (bright ? 3.4 : 1.1), env: bright ? 0.6 - heavy * 0.2 : l.env, exposure: bright ? 0.92 - heavy * 0.14 : l.exposure, sky: l.sky * (1 - heavy * 0.28) * (bright ? 1 : 0.5), haze: grey, glow: grey, clear: 2300 - heavy * 1500, top: bright ? 0.16 + heavy * 0.2 : l.top, dark: Math.max(l.dark, heavy * 0.35) };
 }
 /** Late afternoon light in December comes from the south-west. */
 const SUN_BEARING = new THREE.Vector2(-0.86, 0.5).normalize();

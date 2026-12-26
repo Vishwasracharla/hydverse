@@ -313,6 +313,11 @@ export class District {
   }
 
   /** How far the visible footpath stands above the ground used by the physics. */
+  /** Whether a place on the ground is a footpath */
+  footpath(x: number, z: number): boolean {
+    return this.paths.has(x, z);
+  }
+
   rise(x: number, y: number, z: number): number {
     return Math.abs(y - (this.relief?.height(x, z) ?? 0)) < 0.6 && this.paths.has(x, z) ? 0.15 : 0;
   }

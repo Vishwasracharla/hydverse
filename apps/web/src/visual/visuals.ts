@@ -4,6 +4,7 @@ import type { VehicleModel } from '../game/models';
 import { District } from './district';
 import { Far } from './far';
 import { Library } from './library';
+import { People } from './people';
 import { QUALITY, type QualityName } from './quality';
 import type { TimeOfDay, Weather } from '../game/settings';
 import { Rain } from './rain';
@@ -21,6 +22,8 @@ export class Visuals {
   /** Generic walls for buildings outside the detailed area */
   facade!: THREE.MeshStandardMaterial;
   district: District | null = null;
+  /** Null when their files are missing. Players are then drawn as simple figures. */
+  people: People | null = null;
   /** The city beyond the loaded tiles */
   far: Far | null = null;
   /** The headlight beam of the vehicle this player is in. It is dimmed, not removed: removing a light rebuilds every program. */
@@ -49,8 +52,10 @@ export class Visuals {
     try {
       const q = QUALITY[quality];
       v.sky.shadows(q.shadow, q.shadowReach);
-      const [surfaces] = await Promise.all([citySurfaces(v.library), v.garage.load(v.library), v.sky.set(time, weather)]);
+      const [surfaces, people] = await Promise.all([citySurfaces(v.library), People.load().catch(() => null), v.garage.load(v.library), v.sky.set(time, weather)]);
       v.surfaces = surfaces;
+      v.people = people;
+      if (people) scene.add(people.root);
       v.water = waterMaterial(v.clock);
       v.facade = facadeMaterial(v.night, q.anisotropy);
       if (map) [v.district, v.far] = await Promise.all([
@@ -70,6 +75,7 @@ export class Visuals {
       scene.remove(v.sky.root, v.rain.mesh);
       if (v.district) scene.remove(v.district.root);
       if (v.far) scene.remove(v.far.root);
+      if (v.people) scene.remove(v.people.root);
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.shadowMap.enabled = false;
       v.dispose();
@@ -131,6 +137,7 @@ export class Visuals {
     this.garage.dispose();
     this.district?.dispose();
     this.far?.dispose();
+    this.people?.dispose();
     for (const m of Object.values(this.surfaces ?? {})) m.dispose();
     this.water?.dispose();
     this.facade?.map?.dispose();

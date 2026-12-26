@@ -80,10 +80,20 @@ def ground(ctx: dict, out: Path) -> dict:
     mix = np.clip((patchy - 0.42) * 4, 0, 1)[..., None]
     picture = Image.fromarray((np.array(SOIL) * (1 - mix) + np.array(GRASS) * mix).astype("uint8"))
     draw = ImageDraw.Draw(picture)
+    at = lambda ring: [((x - x0) / METRES, (z - z0) / METRES) for x, z in ring.coords]
 
     def paint(shape, colour):
         for p in polygons(shape):
-            draw.polygon([((x - x0) / METRES, (z - z0) / METRES) for x, z in p.exterior.coords], fill=colour)
+            if not p.interiors:
+                draw.polygon(at(p.exterior), fill=colour)
+                continue
+            # A road network surrounds whole blocks, which must stay open.
+            mask = Image.new("L", picture.size)
+            pen = ImageDraw.Draw(mask)
+            pen.polygon(at(p.exterior), fill=255)
+            for hole in p.interiors:
+                pen.polygon(at(hole), fill=0)
+            picture.paste(colour, (0, 0), mask)
 
     for _, tags, shape in sorted(ctx["areas"], key=lambda a: -a[2].area):
         if tags.get("landuse") in ("forest",) or tags.get("natural") in ("wood", "scrub"):
