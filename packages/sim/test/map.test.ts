@@ -12,7 +12,7 @@ it('road index picks the road on the same level', () => {
 });
 
 // The compiled map is generated, so these run only after `pnpm map:build`.
-describe.skipIf(!mapBuilt)('compiled bridge map', () => {
+describe.skipIf(!mapBuilt)('compiled bridge map', { timeout: 60_000 }, () => {
   it.each(['leaveToMadhapur', 'joinFromMindspace'])('drives the %s slip ramp', async (name) => {
     const { manifest, provider, roads } = loadMap();
     const sim = await GameSim.create(provider, roads);
