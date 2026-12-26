@@ -10,15 +10,17 @@ from functools import cached_property
 import numpy as np
 from shapely import unary_union
 from shapely.geometry import LineString, Point, Polygon, box
+from shapely.prepared import prep
 
 LANE = 3.3
 # Used only when a way has neither a width nor a lane count: (one-way, two-way) metres.
 CLASS_WIDTH = {
+    "motorway": (10.5, 14.0), "motorway_link": (5.5, 7.0),
     "primary": (9.9, 13.2), "secondary": (7.0, 10.0), "tertiary": (6.6, 8.5),
     "primary_link": (5.5, 7.0), "secondary_link": (5.5, 7.0), "tertiary_link": (5.0, 6.6),
     "residential": (5.0, 6.0), "living_street": (4.5, 5.0), "unclassified": (5.0, 6.0), "service": (3.8, 4.5),
 }
-MAJOR = {"primary", "secondary", "tertiary", "primary_link", "secondary_link", "tertiary_link"}
+MAJOR = {"motorway", "motorway_link", "primary", "secondary", "tertiary", "primary_link", "secondary_link", "tertiary_link"}
 
 
 @dataclass
@@ -67,8 +69,19 @@ def build_graph(ways: dict, nodes: dict, bounds: Polygon) -> tuple[list[Edge], l
     for w in roads.values():
         for k, n in enumerate(w["nodes"]):
             uses[n] += 2 if k in (0, len(w["nodes"]) - 1) else 1
-    minx, minz, maxx, maxz = bounds.bounds
-    inside = lambda p: minx <= p[0] <= maxx and minz <= p[1] <= maxz
+    area = prep(bounds)
+    known: dict = {}
+
+    def inside(p) -> bool:
+        if p not in known:
+            known[p] = area.intersects(Point(p))
+        return known[p]
+
+    def cut(way, at, towards) -> None:
+        """Where a road leaves the map, with the direction back inside."""
+        d = math.dist(at, towards) or 1.0
+        cuts.append({"way": way, "x": at[0], "z": at[1], "in": [(towards[0] - at[0]) / d, (towards[1] - at[1]) / d]})
+
     edges, cuts = [], []
     for way, w in sorted(roads.items()):
         tags = w["tags"]
@@ -89,12 +102,16 @@ def build_graph(ways: dict, nodes: dict, bounds: Polygon) -> tuple[list[Edge], l
         start, points = None, []
         for k, (n, m) in enumerate(zip(refs, refs[1:])):
             p, q = nodes[n], nodes[m]
-            if not inside(p) and not inside(q) and not LineString([p, q]).intersects(bounds):
+            if not inside(p) and not inside(q) and not area.intersects(LineString([p, q])):
                 continue
             if inside(p) and inside(q):
                 clipped = [p, q]
             else:
                 part = LineString([p, q]).intersection(bounds)
+                if part.geom_type == "MultiLineString":
+                    # The segment clips an inner corner of the map. Keep the piece joined to the road.
+                    here = Point(p) if inside(p) else Point(q)
+                    part = min(part.geoms, key=lambda g: (g.distance(here), -g.length))
                 if part.geom_type != "LineString" or part.is_empty:
                     continue
                 clipped = list(part.coords)
@@ -104,10 +121,10 @@ def build_graph(ways: dict, nodes: dict, bounds: Polygon) -> tuple[list[Edge], l
                 start = n if inside(p) else f"cut:{way}:{k}:in"
                 points = [clipped[0]]
                 if not inside(p):
-                    cuts.append({"way": way, "x": clipped[0][0], "z": clipped[0][1]})
+                    cut(way, clipped[0], clipped[-1])
             points.append(clipped[-1])
             if not inside(q):
-                cuts.append({"way": way, "x": clipped[-1][0], "z": clipped[-1][1]})
+                cut(way, clipped[-1], clipped[0])
                 emit((start, f"cut:{way}:{k}:out"), points)
                 points = []
             elif uses[m] > 1:
@@ -273,6 +290,15 @@ def build_chains(specs: list[dict], ways: dict, nodes: dict, region: Polygon, st
             n = spec["narrow"]
             inside = s - n["from"] if "from" in n else n["to"] - s
             left_half += (n["leftHalf"] - width / 2) * np.clip(inside / 30, 0, 1)
+        for b in spec.get("beside", []):
+            # Runs next to another deck at a different height, so each keeps to its own half of the gap.
+            other = lines[b["chain"]]
+            for k, p in enumerate(points):
+                if b.get("from", 0) <= s[k] <= b.get("to", line.length):
+                    q = other.interpolate(other.project(Point(p)))
+                    toward = np.array([q.x, q.y]) - p
+                    half = left_half if toward @ unit[k] < 0 else right_half
+                    half[k] = min(half[k], np.linalg.norm(toward) / 2)
         left, right = points - unit * left_half[:, None], points + unit * right_half[:, None]
 
         if "profile" in spec:

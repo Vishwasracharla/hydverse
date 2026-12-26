@@ -3,20 +3,26 @@ import type { Ride } from '@hydverse/protocol';
 import type { MapView } from '../game/game';
 import type { World } from '../game/world';
 
-const SCALE = 0.75;
+/** Largest side of the base drawing in pixels */
+const BASE = 4096;
 const MAJOR = /^(primary|secondary|tertiary)/;
 
 /** North-up drawing of the same road data the car drives on. */
 function drawBase(world: World): HTMLCanvasElement {
   const { minX, maxX, minZ, maxZ } = world.provider.bounds;
   const canvas = document.createElement('canvas');
-  canvas.width = (maxX - minX) * SCALE;
-  canvas.height = (maxZ - minZ) * SCALE;
+  const scale = Math.min(0.75, BASE / Math.max(maxX - minX, maxZ - minZ));
+  canvas.width = (maxX - minX) * scale;
+  canvas.height = (maxZ - minZ) * scale;
   const g = canvas.getContext('2d')!;
-  g.fillStyle = '#26302f';
+  g.fillStyle = '#1b2429';
   g.fillRect(0, 0, canvas.width, canvas.height);
-  g.scale(SCALE, SCALE);
+  g.scale(scale, scale);
   g.translate(-minX, -minZ);
+  // Only the built area gets a ground colour.
+  g.fillStyle = '#26302f';
+  const { has, tileSize: s } = world.provider;
+  for (let x = minX; x < maxX; x += s) for (let z = minZ; z < maxZ; z += s) if (!has || has(x / s, z / s)) g.fillRect(x, z, s + 1, s + 1);
   g.lineJoin = g.lineCap = 'round';
   g.fillStyle = '#3f7488';
   for (const ring of world.graph.water) {
@@ -100,9 +106,13 @@ export function MapCanvas({ world, view, full, ride = null, onPick }: {
         g.textBaseline = 'middle';
         g.strokeStyle = '#141b1f';
         g.lineWidth = 3;
-        for (const s of world.graph.stations ?? []) {
+        const named = [
+          ...(world.graph.stations ?? []).map((s) => ({ ...s, color: '#7cc4f5' })),
+          ...(world.graph.places ?? []).map((s) => ({ ...s, color: '#f0c98b' })),
+        ];
+        for (const s of named) {
           const [sx, sy] = at(s.x, s.z);
-          g.fillStyle = '#7cc4f5';
+          g.fillStyle = s.color;
           g.beginPath();
           g.arc(sx, sy, 4, 0, Math.PI * 2);
           g.fill();

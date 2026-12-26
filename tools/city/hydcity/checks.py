@@ -51,6 +51,29 @@ def run(ctx: dict) -> dict:
     ends = {c.id: [round(float(c.heights[0]), 3), round(float(c.heights[-1]), 3)] for c in chains.values()}
     check("chains-touch-ground", all(min(abs(a), abs(b)) < 0.01 for a, b in ends.values()), ends)
 
+    # Where roads meet they must be at one height, or a car would hit a step.
+    at = {}
+    for e in edges:
+        for node, h in ((e.a, e.heights[0]), (e.b, e.heights[-1])):
+            at.setdefault(node, []).append((round(float(h), 2), e.way))
+    steps = [{"node": str(n), "heights": sorted(set(hs))} for n, hs in at.items() if max(hs)[0] - min(hs)[0] > 0.05]
+    check("joined-roads-share-a-height", not steps, steps)
+
+    # Overlapping decks either merge or pass well clear of each other.
+    clashes = []
+    listed = list(chains.values())
+    for i, c in enumerate(listed):
+        for d in listed[i + 1 :]:
+            both = c.footprint.intersection(d.footprint)
+            for part in getattr(both, "geoms", [both]):
+                if part.area < 3:
+                    continue
+                spots = [part.representative_point(), *(Point(v) for v in part.exterior.coords)]
+                p, gap = max(((q, abs(c.height_at(q.x, q.y) - d.height_at(q.x, q.y))) for q in spots), key=lambda t: t[1] if t[1] < MIN_CLEARANCE + 1.2 else -1)
+                if 0.6 < gap < MIN_CLEARANCE + 1.2:
+                    clashes.append({"chains": [c.id, d.id], "x": round(p.x), "z": round(p.y), "gap": round(gap, 2), "area": round(part.area, 1)})
+    check("decks-do-not-collide", not clashes, clashes)
+
     lines = [LineString(e.points) for e in edges]
     tree = STRtree(lines)
     crossings, illegal = [], []

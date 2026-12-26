@@ -13,6 +13,7 @@ export function loadMap() {
   const provider: TileProvider = {
     tileSize: s,
     bounds: { minX: Math.min(...xs) * s, maxX: (Math.max(...xs) + 1) * s, minZ: Math.min(...zs) * s, maxZ: (Math.max(...zs) + 1) * s },
+    has: (tx, tz) => manifest.tiles.some((t) => t.x === tx && t.z === tz),
     solids(tx, tz) {
       const tile = manifest.tiles.find((t) => t.x === tx && t.z === tz)!;
       const buffer = new Uint8Array(readFileSync(new URL(tile.file, dir))).buffer;

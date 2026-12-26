@@ -90,22 +90,26 @@ def building_height(source: str, tags: dict, area: float) -> tuple[float, str]:
 class Tiles:
     def __init__(self, config: dict):
         self.size = config["tileSize"]
-        t = config["tiles"]
-        self.keys = [(x, z) for z in range(t["minZ"], t["maxZ"] + 1) for x in range(t["minX"], t["maxX"] + 1)]
-        self.limits = t
+        # One block of tiles or several, so the area can grow without filling a rectangle.
+        blocks = config["tiles"] if isinstance(config["tiles"], list) else [config["tiles"]]
+        self.keys = sorted({(x, z) for t in blocks for z in range(t["minZ"], t["maxZ"] + 1) for x in range(t["minX"], t["maxX"] + 1)}, key=lambda k: (k[1], k[0]))
+        self.blocks = blocks
         self.layers = {k: defaultdict(list) for k in self.keys}
 
     def bounds(self) -> Polygon:
-        t, s = self.limits, self.size
-        return box(t["minX"] * s, t["minZ"] * s, (t["maxX"] + 1) * s, (t["maxZ"] + 1) * s)
+        s = self.size
+        return unary_union([box(t["minX"] * s, t["minZ"] * s, (t["maxX"] + 1) * s, (t["maxZ"] + 1) * s) for t in self.blocks])
 
     def square(self, key) -> Polygon:
         s = self.size
         return box(key[0] * s, key[1] * s, (key[0] + 1) * s, (key[1] + 1) * s)
 
     def key(self, x: float, z: float):
-        t, s = self.limits, self.size
-        return (min(t["maxX"], max(t["minX"], math.floor(x / s))), min(t["maxZ"], max(t["minZ"], math.floor(z / s))))
+        s = self.size
+        found = (math.floor(x / s), math.floor(z / s))
+        if found in self.layers:
+            return found
+        return min(self.keys, key=lambda k: (max(k[0] * s - x, 0, x - (k[0] + 1) * s) ** 2 + max(k[1] * s - z, 0, z - (k[1] + 1) * s) ** 2, k))
 
     def add(self, key, layer: str, tris: np.ndarray, uv=None, color=None) -> None:
         if len(tris):
@@ -176,11 +180,11 @@ def add_chain(tiles: Tiles, chain, others: list, no_piers) -> list[dict]:
         tiles.scatter("marking", face_up(np.concatenate(dashes)))
 
     lower = [o.footprint.buffer(1.3) for o in others if o.id != chain.id and o.line.crosses(chain.line)]
-    piers, clear = [], prep(unary_union([no_piers, *lower]))
+    piers, under = [], prep(unary_union(lower))
     for s in np.arange(15, chain.s[-1], 30.0):
         h = float(np.interp(s, chain.s, y))
         x, z = chain.line.interpolate(s).coords[0]
-        if h < 3.5 or clear.intersects(Point(x, z)):
+        if h < 3.5 or no_piers.intersects(Point(x, z)) or under.intersects(Point(x, z)):
             continue
         pier = Point(x, z).buffer(0.9, quad_segs=2)
         tris, _ = walls(pier, 0, h - DECK_DEPTH)
@@ -323,6 +327,8 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
     tiles = Tiles(config)
     region = tiles.bounds()
     nodes, ways, relations, areas, bad = assemble(elements, proj)
+    for way, fix in fixes.get("tagFixes", {}).items():
+        ways[int(way)] = {**ways[int(way)], "tags": {**ways[int(way)]["tags"], **fix["tags"]}}
     edges, cuts = build_graph(ways, nodes, region)
     chains = build_chains(fixes["chains"], ways, nodes, region)
     elevated = {w: c for c in chains.values() for w in c.ways}
@@ -348,7 +354,7 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
     ground_roads = set_precision(ground_roads.intersection(region), grid)
 
     lake = unary_union([g for _, t, g in areas if t.get("natural") == "water"]).intersection(region)
-    lake = set_precision(lake.difference(ground_roads.buffer(0.5)).buffer(0), grid)
+    lake = set_precision(lake.difference(ground_roads.buffer(0.5, quad_segs=2)).buffer(0), grid)
     parks = unary_union([g for _, t, g in areas if t.get("leisure") in ("park", "garden", "pitch") and "natural" not in t])
     paved = set_precision(ground_roads.difference(low_decks), grid)
     green = set_precision(parks.intersection(region).difference(unary_union([ground_roads, lake, low_decks])), grid)
@@ -362,27 +368,33 @@ def compile_map(elements: list[dict], config: dict, fixes: dict):
         shore, _ = walls(p, fixes["waterY"], 0)
         tiles.scatter("bank", shore[:, [0, 2, 1]])
 
-    no_piers = unary_union([ground_roads.buffer(1.3), lake.buffer(2)])
+    no_piers = prep(unary_union([ground_roads.buffer(1.3, quad_segs=2), lake.buffer(2)]))
     piers = [p for c in chains.values() for p in add_chain(tiles, c, list(chains.values()), no_piers)]
     pylons = add_cable_bridge(tiles, fixes["cableBridge"], chains, fixes["waterY"]) if "cableBridge" in fixes else []
     halls = [(e["tags"].get("name"), *nodes[e["id"]]) for e in elements if e["type"] == "node" and e.get("tags", {}).get("railway") == "station"]
     halls = sorted(set(halls))
-    clear = unary_union([ground_roads.buffer(1.05), lake.buffer(2), decks.buffer(1.4)])
+    clear = unary_union([ground_roads.buffer(1.05, quad_segs=2), lake.buffer(2), decks.buffer(1.4)])
     metro = add_metro(tiles, fixes["metro"], nodes, ways, halls, region, clear) if "metro" in fixes else None
     if metro:
         piers += metro["piers"]
     add_ground_markings(tiles, edges, set(elevated), pits)
 
-    keep_clear = unary_union([LineString(e.points).buffer(e.width / 2 + 0.4) for e in edges if e.way not in elevated])
+    keep_clear = unary_union([LineString(e.points).buffer(e.width / 2 + 0.4, quad_segs=4) for e in edges if e.way not in elevated])
     no_build = unary_union([keep_clear, decks.buffer(0.8), lake])
-    blocked = prep(no_build)
+    blocked, nearby = prep(no_build), {}
     heights, records, trimmed, dropped = Counter(), [], [], []
     for source, tags, shape in areas:
         if tags.get("building", "no") == "no" or not region.contains(shape.representative_point()):
             continue
         original = shape.area
         if blocked.intersects(shape):
-            shape = shape.difference(no_build).buffer(0)
+            # Cutting against the surroundings only is much faster than against the whole city.
+            c = shape.representative_point()
+            key = tiles.key(c.x, c.y)
+            if key not in nearby:
+                nearby[key] = no_build.intersection(tiles.square(key).buffer(120, join_style="mitre"))
+            local = nearby[key] if tiles.square(key).buffer(119, join_style="mitre").contains(shape) else no_build
+            shape = shape.difference(local).buffer(0)
             pieces = [p for p in polygons(shape) if p.area > 12]
             if sum(p.area for p in pieces) < original * 0.35:
                 dropped.append(source)
@@ -468,8 +480,9 @@ def write(context: dict, out: Path, checks: dict) -> dict:
         } for e in context["edges"]],
         "restrictions": [{"from": a, "via": str(b), "to": c} for a, b, c in context["restrictions"]],
         "water": [[[r(x), r(z)] for x, z in p.exterior.simplify(0.5).coords] for p in polygons(context["lake"])],
+        "places": context["fixes"].get("places", []),
         "cuts": [{
-            "way": c["way"], "x": r(c["x"]), "z": r(c["z"]),
+            "way": c["way"], "x": r(c["x"]), "z": r(c["z"]), "in": [r(v) for v in c["in"]],
             **({"y": r(context["elevated"][c["way"]].height_at(c["x"], c["z"]))} if c["way"] in context["elevated"] else {}),
         } for c in context["cuts"]],
         **({"rail": context["metro"]["lines"], "stations": context["metro"]["stations"]} if context["metro"] else {}),

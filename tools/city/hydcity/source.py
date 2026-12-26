@@ -9,7 +9,7 @@ from pathlib import Path
 
 from pyproj import Transformer
 
-QUERY = """[out:json][timeout:60][bbox:{south},{west},{north},{east}][date:"{date}"];
+QUERY = """[out:json][timeout:90][bbox:{south},{west},{north},{east}][date:"{date}"];
 (way[highway];way[building];way[natural=water];way[leisure];way[landuse];way[man_made=bridge];
 relation[type=multipolygon][building];relation[type=multipolygon][natural=water];
 relation[type=multipolygon][leisure];relation[type=restriction];way[railway=subway];node[railway=station];);
@@ -35,7 +35,7 @@ def load(map_dir: Path, cache: Path, *, accept_new: bool = False) -> tuple[list[
             data=urllib.parse.urlencode({"data": query}).encode(),
             headers={"User-Agent": "osm-tile-compiler/0.1"},
         )
-        with urllib.request.urlopen(request, timeout=90) as response:
+        with urllib.request.urlopen(request, timeout=120) as response:
             body = json.load(response)
         if body.get("remark"):
             raise RuntimeError(f"Incomplete extract: {body['remark']}")

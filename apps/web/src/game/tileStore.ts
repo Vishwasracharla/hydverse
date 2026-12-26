@@ -29,6 +29,11 @@ export class TileStore {
     return this.failures >= 3 ? 'Part of the map cannot be loaded. Check your connection. Retrying…' : null;
   }
 
+  /** Whether the map holds this tile, loaded or not. */
+  has(tx: number, tz: number): boolean {
+    return this.entries.has(`${tx},${tz}`);
+  }
+
   get(tx: number, tz: number): { tile: TileEntry; buffer: ArrayBuffer } | null {
     const key = `${tx},${tz}`;
     const buffer = this.buffers.get(key);

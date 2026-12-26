@@ -31,7 +31,12 @@ export class RoadIndex {
   snap(x: number, z: number, reach: number): { x: number; y: number; z: number; name: string | null } | null {
     let best: { x: number; y: number; z: number; name: string | null } | null = null;
     let least = reach;
-    for (const { edge, i } of new Set([...this.cells.values()].flat())) {
+    const near = new Set<{ edge: RoadEdge; i: number }>();
+    const c = (v: number) => Math.floor(v / CELL);
+    for (let cx = c(x - reach); cx <= c(x + reach); cx++) {
+      for (let cz = c(z - reach); cz <= c(z + reach); cz++) for (const s of this.cells.get(`${cx},${cz}`) ?? []) near.add(s);
+    }
+    for (const { edge, i } of near) {
       const [ax, ay, az] = edge.points[i]!;
       const [bx, by, bz] = edge.points[i + 1]!;
       const [dx, dz] = [bx - ax, bz - az];

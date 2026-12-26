@@ -105,6 +105,7 @@ export class BridgeWorld implements World {
     this.provider = {
       tileSize: s,
       bounds: { minX: Math.min(...xs) * s, maxX: (Math.max(...xs) + 1) * s, minZ: Math.min(...zs) * s, maxZ: (Math.max(...zs) + 1) * s },
+      has: (tx, tz) => this.store.has(tx, tz),
       solids: (tx, tz) => {
         const loaded = this.store.get(tx, tz);
         if (!loaded) return null;
@@ -146,17 +147,13 @@ export class BridgeWorld implements World {
   /** Barriers where the mapped roads leave the built area. */
   private roadEnds(): THREE.Object3D {
     const { cuts, edges } = this.graph;
-    const { minX, maxX, minZ, maxZ } = this.provider.bounds;
     const width = new Map(edges.map((e) => [e.way, e.width]));
     const boards = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), cuts.length * 2);
     const at = new THREE.Object3D();
     cuts.forEach((c, i) => {
-      const alongX = Math.min(c.x - minX, maxX - c.x) < Math.min(c.z - minZ, maxZ - c.z);
       for (const row of [0, 1]) {
-        at.position.set(
-          THREE.MathUtils.clamp(c.x, minX + 1.2, maxX - 1.2), (c.y ?? 0) + 0.55 + row * 0.5, THREE.MathUtils.clamp(c.z, minZ + 1.2, maxZ - 1.2),
-        );
-        at.rotation.y = alongX ? Math.PI / 2 : 0;
+        at.position.set(c.x + c.in[0] * 1.2, (c.y ?? 0) + 0.55 + row * 0.5, c.z + c.in[1] * 1.2);
+        at.rotation.y = Math.atan2(c.in[0], c.in[1]);
         at.scale.set(width.get(c.way) ?? 6, 0.3, 0.12);
         at.updateMatrix();
         boards.setMatrixAt(i * 2 + row, at.matrix);

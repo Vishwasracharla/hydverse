@@ -34,6 +34,7 @@ export function loadServerMap(dir = MAP_DIR): ServerMap {
     provider: {
       tileSize: s,
       bounds: { minX: Math.min(...xs) * s, maxX: (Math.max(...xs) + 1) * s, minZ: Math.min(...zs) * s, maxZ: (Math.max(...zs) + 1) * s },
+      has: (tx, tz) => tiles.has(`${tx},${tz}`),
       solids: (tx, tz) => tiles.get(`${tx},${tz}`) ?? null,
     },
   };

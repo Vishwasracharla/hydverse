@@ -13,6 +13,8 @@ export interface TileProvider {
   readonly tileSize: number;
   /** World edges in metres */
   readonly bounds: { minX: number; minZ: number; maxX: number; maxZ: number };
+  /** Whether the map holds a tile. Missing means every tile inside the bounds. */
+  has?(tx: number, tz: number): boolean;
   solids(tx: number, tz: number): Partial<Record<SolidLayer, Float32Array>> | null;
 }
 
@@ -144,6 +146,7 @@ export class GameSim {
   }
   private inside(x: number, z: number): boolean {
     const b = this.provider.bounds;
+    if (this.provider.has) return this.provider.has(...this.keyAt(x, z));
     return x >= b.minX && x < b.maxX && z >= b.minZ && z < b.maxZ;
   }
   /** False while the ground at a point is still loading. */
@@ -172,7 +175,7 @@ export class GameSim {
         if (budget <= 0) break;
         const solids = this.provider.solids(tx, tz);
         if (!solids) continue;
-        this.tiles.set(`${tx},${tz}`, this.buildTile(solids, tx * s, tz * s));
+        this.tiles.set(`${tx},${tz}`, [...this.buildTile(solids, tx * s, tz * s), ...this.edges(tx, tz)]);
         budget--;
       }
     }
@@ -183,6 +186,17 @@ export class GameSim {
         this.tiles.delete(key);
       }
     }
+  }
+
+  /** Walls on the sides where the map stops. */
+  private edges(tx: number, tz: number): RAPIER.Collider[] {
+    const { has, tileSize: s } = this.provider;
+    if (!has) return [];
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => !this.provider.has!(tx + dx!, tz + dz!)).map(([dx, dz]) => {
+      const [hx, hz] = dx ? [1.5, s / 2 + 3] : [s / 2 + 3, 1.5];
+      return this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 60, hz)
+        .setTranslation((tx + 0.5) * s + dx! * (s / 2 + 1), 0, (tz + 0.5) * s + dz! * (s / 2 + 1)).setFriction(0));
+    });
   }
 
   private buildTile(solids: Partial<Record<SolidLayer, Float32Array>>, x: number, z: number): RAPIER.Collider[] {

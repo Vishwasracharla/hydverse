@@ -40,6 +40,7 @@ describe.skipIf(!mapBuilt)('compiled bridge map', () => {
 
   it.each([
     ['bridgeToHitec', 6, 0], ['bioDiversityLevel1', 6, -6], ['bioDiversityLevel2', 12, -6],
+    ['bridgeToFinancial', 6, 0], ['ringToShilpa', 12, 0], ['shilpaToRing', 12, 0], ['pjrToRing', 19, 0], ['babukhanBridges', 6, 0],
   ])('drives %s on the right levels', async (name, high, low) => {
     const { manifest, provider, roads } = loadMap();
     const sim = await GameSim.create(provider, roads);
@@ -78,6 +79,21 @@ describe.skipIf(!mapBuilt)('compiled bridge map', () => {
     const above = sim.addVehicle('above', 'car', { x: -1355, y: 0, z: -900, heading: 1.5 });
     for (let i = 0; i < 60; i++) sim.step(new Map());
     expect(above.baseY).toBeGreaterThan(-0.2);
+    sim.dispose();
+  });
+
+  it('stops a car at an inner corner of the map', async () => {
+    const { manifest, provider, roads } = loadMap();
+    const size = manifest.tileSize;
+    // The Financial District block starts further south than the HITEC City block beside it.
+    const held = new Set(manifest.tiles.map((t) => `${t.x},${t.z}`));
+    const tile = manifest.tiles.find((t) => t.x === -10 && !held.has(`${t.x},${t.z - 1}`))!;
+    const at = { x: (tile.x + 0.5) * size, y: 0, z: tile.z * size + 20, heading: 0 };
+    const sim = await GameSim.create(provider, roads);
+    const p = sim.addPlayer('p', at);
+    for (let i = 0; i < 600; i++) sim.step(new Map([['p', { ...IDLE, forward: 1, sprint: true, yaw: 0 }]]));
+    expect(p.body.translation().z).toBeGreaterThan(tile.z * size - 1);
+    expect(p.body.translation().y).toBeGreaterThan(0);
     sim.dispose();
   });
 

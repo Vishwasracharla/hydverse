@@ -28,6 +28,7 @@ def main() -> int:
         draw(ctx, ROOT / "artifacts/map/overview.png")
         draw(ctx, ROOT / "artifacts/map/bridge-west.png", (-520, -330, 640, 330))
         draw(ctx, ROOT / "artifacts/map/bridge-east.png", (1400, 300, 2048, 900))
+        draw(ctx, ROOT / "artifacts/map/gachibowli.png", (-3400, -1450, -1850, 0))
     for r in checks["results"]:
         print(("ok  " if r["passed"] else "FAIL"), r["name"], json.dumps(r["detail"], default=str)[:900])
     print(json.dumps(manifest["report"])[:1500])

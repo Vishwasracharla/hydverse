@@ -30,9 +30,11 @@ export interface RoadGraph {
   /** Lake outlines as x, z pairs */
   water: [number, number][][];
   /** Where roads leave the built area. y is set on elevated roads. */
-  cuts: { way: number; x: number; z: number; y?: number }[];
+  cuts: { way: number; x: number; z: number; y?: number; /** Unit direction back into the map */ in: [x: number, z: number] }[];
   /** Metro tracks as x, z pairs */
   rail?: [number, number][][];
+  /** Landmarks named on the big map */
+  places?: { name: string; x: number; z: number }[];
   stations?: { name: string; x: number; z: number }[];
 }
 

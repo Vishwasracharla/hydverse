@@ -7,6 +7,8 @@ export default defineConfig({
   fullyParallel: true,
   workers: 2,
   timeout: 45_000,
+  // Software rendering of two pages at once can drop to a few frames a second.
+  expect: { timeout: 15_000 },
   use: { actionTimeout: 20_000, baseURL: 'http://127.0.0.1:4174', viewport: { width: 1280, height: 720 } },
   webServer: [
     {
