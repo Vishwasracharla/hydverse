@@ -77,14 +77,14 @@
  },
  "inorbit-front": {
   "from": [
-   -300,
-   1.8,
-   -60
+   -350,
+   4,
+   -120
   ],
   "at": [
-   -350,
-   14,
-   -170
+   -370,
+   16,
+   -190
   ],
   "route": "loop",
   "start": 0
@@ -176,17 +176,17 @@
  },
  "gachibowli-air": {
   "from": [
-   -2700,
-   110,
-   -500
+   -2560,
+   95,
+   -620
   ],
   "at": [
-   -2950,
-   0,
-   -900
+   -2800,
+   25,
+   -830
   ],
   "route": "financial",
-  "start": 3600
+  "start": 300
  },
  "financial-air": {
   "from": [
@@ -271,5 +271,80 @@
   "route": "corridor",
   "start": 900,
   "query": "time=sunset"
+ },
+ "check-post": {
+  "route": "drive-madhapur-jubilee-hills",
+  "start": 3300,
+  "query": "time=morning"
+ },
+ "check-post-air": {
+  "from": [
+   2560,
+   110,
+   860
+  ],
+  "at": [
+   2707,
+   38,
+   640
+  ],
+  "route": "drive-madhapur-jubilee-hills",
+  "start": 3500,
+  "query": "time=morning"
+ },
+ "banjara-hills": {
+  "route": "drive-jubilee-hills-banjara-hills",
+  "start": 1380,
+  "query": "time=morning"
+ },
+ "banjara-air": {
+  "from": [
+   4900,
+   130,
+   1900
+  ],
+  "at": [
+   5180,
+   21,
+   1620
+  ],
+  "route": "drive-jubilee-hills-banjara-hills",
+  "start": 2900,
+  "query": "time=morning"
+ },
+ "road-36": {
+  "route": "drive-madhapur-jubilee-hills",
+  "start": 1800,
+  "query": "time=morning"
+ },
+ "heavy-rain": {
+  "route": "corridor",
+  "start": 420,
+  "query": "traffic=normal&weather=storm"
+ },
+ "motorbike": {
+  "route": "corridor",
+  "start": 420,
+  "query": "vehicle=bike&traffic=normal&time=morning"
+ },
+ "mist": {
+  "route": "corridor",
+  "start": 420,
+  "query": "time=morning&weather=mist"
+ },
+ "blue-hour": {
+  "route": "corridor",
+  "start": 960,
+  "query": "time=dusk&traffic=normal"
+ },
+ "early-morning": {
+  "route": "corridor",
+  "start": 60,
+  "query": "time=dawn"
+ },
+ "midday": {
+  "route": "corridor",
+  "start": 700,
+  "query": "time=noon&traffic=normal"
  }
 }

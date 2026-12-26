@@ -87,7 +87,7 @@ async function build({ url, tileSize, waterY, from, side, inspect }: ZoneRequest
       return [x + nx * w, y + h! * (0.88 + 0.24 * bump(x, z, k + 6)), z + nz * w] as const;
     });
     const [a, b] = [rib(x0, y0, z0), rib(x1, y1, z1)];
-    for (let k = 0; k < 5; k++) m.quad(b[k]!, a[k]!, a[k + 1]!, b[k + 1]!, rgb(k === 2 ? '#b4b98a' : k % 4 === 0 ? '#5a6648' : '#8a966a'));
+    for (let k = 0; k < 5; k++) m.quad(b[k]!, a[k]!, a[k + 1]!, b[k + 1]!, rgb(k === 2 ? '#93a673' : k % 4 === 0 ? '#4f6142' : '#70865a'));
   }
   for (const [key, m] of hedges) {
     const [tx, tz] = key.split(',').map(Number) as [number, number];
