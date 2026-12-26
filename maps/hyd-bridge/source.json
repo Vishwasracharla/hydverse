@@ -1,6 +1,6 @@
 {
   "id": "hyd-bridge",
-  "description": "Durgam Cheruvu Cable Bridge, Madhapur, HITEC City, Gachibowli and the Financial District",
+  "description": "Durgam Cheruvu Cable Bridge, Madhapur, HITEC City, Gachibowli, the Financial District, Jubilee Hills and Banjara Hills",
   "source": "OpenStreetMap through the Overpass API",
   "url": "https://overpass-api.de/api/interpreter",
   "license": "ODbL 1.0",
@@ -11,9 +11,9 @@
     "south": 17.405,
     "west": 78.325,
     "north": 17.461,
-    "east": 78.4115
+    "east": 78.4455
   },
-  "sha256": "034b4749f2e660de2cd960d5a7665471308f8de07aa4a560d8af2ce373f39def",
+  "sha256": "3a1f64e322a0cbe7e27c0ba0cd9de6450fab95b9cec6e11f0fad25d5dca05db1",
   "projection": "EPSG:32644",
   "origin": {
     "lon": 78.39,
@@ -32,6 +32,12 @@
       "maxX": -8,
       "minZ": -6,
       "maxZ": 8
+    },
+    {
+      "minX": 8,
+      "maxX": 21,
+      "minZ": -4,
+      "maxZ": 8
     }
   ],
   "knownGaps": [
@@ -49,7 +55,7 @@
     "Short ring road bridges near Nanakramguda with no mapped road beneath them are drawn at ground level.",
     "Some ground roads beside the ends of ramps lose width, because the source gives centrelines but no widths. The build report lists them.",
     "Metro track position is from the source. Its height and piers are estimates. Some spans have no pier, because no clear spot was found between the roads.",
-    "Only Cyber Towers, Raidurg station and the cable bridge have their own models. maps/hyd-bridge/landmarks.json says what each is based on. All other fronts are generated.",
+    "Only Cyber Towers, Inorbit Mall, Raidurg station and the cable bridge have their own models. maps/hyd-bridge/landmarks.json says what each is based on. All other fronts are generated.",
     "Footpaths, trees, signals, signs and parked vehicles are mostly placed by rule, not from a survey."
   ],
   "detailZones": [

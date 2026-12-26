@@ -369,6 +369,17 @@
       "license": "CC0-1.0",
       "page": "https://polyhaven.com/a/qwantani_dusk_2_puresky",
       "changes": "Resized and compressed"
+    },
+    {
+      "kind": "people",
+      "id": "people",
+      "name": "Microsoft Rocketbox Avatar Library, 8 characters",
+      "category": "People",
+      "author": "Microsoft Corporation",
+      "license": "MIT",
+      "page": "https://github.com/microsoft/Microsoft-Rocketbox",
+      "changes": "Simplified to three levels of detail, regrouped and compressed; movements resampled",
+      "licenseFile": "people/LICENSE.txt"
     }
   ],
   "missing": []

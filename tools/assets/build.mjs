@@ -376,6 +376,8 @@ await mkdir(path.dirname(skyFile), { recursive: true });
 await writeFile(skyFile, JSON.stringify(skies, null, 2));
 
 const rows = ['models', 'textures', 'skies'].flatMap((kind) => Object.entries(list[kind]).map(([id, s]) => ({ kind, id, name: s.name ?? s.asset, category: s.category, author: s.author, license: s.license, page: s.page, changes: kind === 'models' ? 'Scaled, simplified, regrouped and compressed' : 'Resized and compressed' })));
+// The people come from people.mjs and carry their own licence text.
+rows.push({"kind": "people", "id": "people", "name": "Microsoft Rocketbox Avatar Library, 8 characters", "category": "People", "author": "Microsoft Corporation", "license": "MIT", "page": "https://github.com/microsoft/Microsoft-Rocketbox", "changes": "Simplified to three levels of detail, regrouped and compressed; movements resampled", "licenseFile": "people/LICENSE.txt"});
 await writeFile(path.join(out, 'licences.json'), JSON.stringify({ assets: rows, missing }, null, 2));
 await browser?.close();
 server?.close();

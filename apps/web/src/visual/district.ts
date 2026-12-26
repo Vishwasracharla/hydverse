@@ -209,6 +209,8 @@ export class District {
     const { zones } = (await response.json()) as { zones?: ZoneSpec[] };
     if (!zones?.length) return null;
     const [signs, ...models] = await Promise.all([library.texture('signs'), ...MODELS.map((id) => library.model(id))]);
+    // The SUV was modelled facing the other way. It is loaded for this district alone, so it can be turned in place.
+    for (const m of models[MODELS.indexOf('traffic')] ?? []) if (m.name === 'suv') for (const p of m.parts) p.geometry.rotateY(Math.PI);
     return new District(zones, `${base}`, hash, Object.fromEntries(MODELS.map((id, i) => [id, models[i]!])), signs, tileSize, surfaces, quality, waterY, relief);
   }
 
