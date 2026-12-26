@@ -230,6 +230,9 @@ importers:
 
   packages/sim:
     devDependencies:
+      '@types/node':
+        specifier: 24.0.0
+        version: 24.0.0
       typescript:
         specifier: 7.1.2
         version: 7.1.2

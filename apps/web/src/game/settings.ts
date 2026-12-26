@@ -32,14 +32,26 @@ export function internalSize(cssWidth: number, cssHeight: number, dpr: number, s
 }
 
 /** URL options let the bench script vary one setting at a time. */
-export function parseUrl(search: string): { settings: GraphicsSettings; autoBench: boolean; plan: BenchPlan } {
+export interface UrlOptions {
+  scene: 'bridge' | 'synthetic';
+  /** Where the bridge drive starts, in metres along the loop. */
+  startMetres: number;
+  settings: GraphicsSettings;
+  autoBench: boolean;
+  plan: BenchPlan;
+}
+
+export function parseUrl(search: string): UrlOptions {
   const q = new URLSearchParams(search);
   const seconds = (key: string, fallback: number) => {
     const v = Number(q.get(key) ?? fallback);
     return Number.isFinite(v) && v > 0 && v <= 600 ? v : fallback;
   };
   const scale = Number(q.get('scale') ?? 1);
+  const start = Number(q.get('start') ?? 0);
   return {
+    scene: q.get('scene') === 'synthetic' ? 'synthetic' : 'bridge',
+    startMetres: start >= 0 && start < 100000 ? start : 0,
     settings: {
       resolution: q.get('resolution') === '960x540' ? '960x540' : '1280x720',
       renderScale: scale >= 0.5 && scale <= 1 ? scale : 1,

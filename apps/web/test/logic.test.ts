@@ -36,7 +36,7 @@ describe('graphics settings', () => {
     expect(internalSize(1920, 1080, 1, { ...LOW_PRESET, renderScale: 0.5 })).toEqual({ width: 640, height: 360 });
   });
   it('ignores invalid URL options', () => {
-    expect(parseUrl('?scale=9&duration=-1&warmup=x&distance=5')).toEqual({ settings: LOW_PRESET, autoBench: false, plan: STANDARD_BENCH });
+    expect(parseUrl('?scale=9&duration=-1&warmup=x&distance=5')).toEqual({ settings: LOW_PRESET, scene: 'bridge', startMetres: 0, autoBench: false, plan: STANDARD_BENCH });
   });
 });
 
@@ -60,6 +60,7 @@ describe('benchmark run', () => {
       if (run.frame(now, delta, 2, cost)) break;
     }
     return run.finish({
+      scene: 'SYNTHETIC-M0', mapHash: null,
       capabilities: { webgl2: true, renderer: 'x', software, browser: 'x', devicePixelRatio: 1 },
       viewport: { width: 1, height: 1 }, internalResolution: { width: 1, height: 1 }, settings: LOW_PRESET, simulationSecondsDropped: 0,
     });

@@ -2,15 +2,25 @@ import { useEffect, useRef, useState } from 'react';
 import type { BenchmarkResult } from '../game/benchmark';
 import { detectCapabilities } from '../game/capabilities';
 import { Game, type HudSnapshot } from '../game/game';
+import type { World } from '../game/world';
+import { BridgeWorld, loadBridge } from '../game/bridgeWorld';
+import { SyntheticScene } from '../game/syntheticScene';
 import { LOW_PRESET, parseUrl, type GraphicsSettings } from '../game/settings';
 
 const capabilities = detectCapabilities();
 const url = parseUrl(window.location.search);
 
+async function loadWorld(): Promise<World> {
+  if (url.scene === 'synthetic') return new SyntheticScene();
+  const data = await loadBridge();
+  return data ? new BridgeWorld(data, url.startMetres) : new SyntheticScene();
+}
+
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
   const [settings, setSettings] = useState(url.settings);
+  const [scene, setScene] = useState<World['id'] | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [benchRunning, setBenchRunning] = useState(false);
   const [result, setResult] = useState<BenchmarkResult | null>(null);
@@ -24,9 +34,14 @@ export function App() {
   };
 
   useEffect(() => {
-    if (!capabilities.webgl2 || !canvas.current) return;
-    try {
-      game.current = new Game(canvas.current, capabilities, url.settings, {
+    const view = canvas.current;
+    if (!capabilities.webgl2 || !view) return;
+    let cancelled = false;
+    const start = async () => {
+      const world = await loadWorld();
+      if (cancelled) return world.dispose();
+      setScene(world.id);
+      game.current = new Game(view, world, capabilities, url.settings, {
         onHud: setHud,
         onBenchmark: (r) => {
           setBenchRunning(false);
@@ -34,12 +49,13 @@ export function App() {
         },
         onContextLost: () => setFailure('The browser lost its connection to the graphics card. Reload the page to continue.'),
       });
-    } catch (error) {
-      setFailure(`The 3D view could not start: ${error instanceof Error ? error.message : String(error)}`);
-      return;
-    }
-    if (url.autoBench) startBenchmark();
+      if (url.autoBench) startBenchmark();
+    };
+    start().catch((error: unknown) => {
+      setFailure(`The game could not start: ${error instanceof Error ? error.message : String(error)}`);
+    });
     return () => {
+      cancelled = true;
       game.current?.dispose();
       game.current = null;
     };
@@ -64,7 +80,24 @@ export function App() {
   return (
     <>
       <canvas ref={canvas} aria-label="Driving view" />
-      <p className="synthetic">Synthetic test scene. This is not Hyderabad.</p>
+      {scene === null && !failure && <p className="synthetic" role="status">Loading map…</p>}
+      {scene === 'SYNTHETIC-M0' && (
+        <p className="synthetic">
+          Synthetic test scene. This is not Hyderabad.{url.scene === 'bridge' && ' Run pnpm map:build to build the real map.'}
+        </p>
+      )}
+      {hud?.place && (
+        <p className="place">
+          <strong data-testid="road">{hud.place.road}</strong>
+          {hud.place.roadEnds && <span>Map ends ahead</span>}
+        </p>
+      )}
+      {scene === 'hyd-bridge' && (
+        <p className="credit">
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+          {' · Heights and building facades are estimated'}
+        </p>
+      )}
       {failure && <p className="alert" role="alert">{failure}</p>}
       {capabilities.software && (
         <p className="alert" role="alert">
@@ -116,7 +149,7 @@ export function App() {
             Cancel benchmark
           </button>
         ) : (
-          <button type="button" className="primary" onClick={startBenchmark}>
+          <button type="button" className="primary" onClick={startBenchmark} disabled={scene === null}>
             Run benchmark ({url.plan.warmupSeconds + url.plan.durationSeconds} s)
           </button>
         )}

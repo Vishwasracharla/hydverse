@@ -5,7 +5,7 @@ test('drives, brakes and clears held keys on blur', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.goto('/');
+  await page.goto('/?scene=synthetic');
   await expect(page.getByText('This is not Hyderabad')).toBeVisible();
   const speed = page.getByTestId('speed');
   const read = async () => Number(await speed.textContent());
@@ -22,7 +22,7 @@ test('drives, brakes and clears held keys on blur', async ({ page }) => {
 });
 
 test('runs a short benchmark and exports it', async ({ page }) => {
-  await page.goto('/?warmup=1&duration=2');
+  await page.goto('/?scene=synthetic&warmup=1&duration=2');
   await page.getByRole('button', { name: /Run benchmark/ }).click();
   await expect(page.getByLabel('Render scale')).toBeDisabled();
   await expect(page.getByRole('heading', { name: 'Not a valid laptop result' })).toBeVisible({ timeout: 25000 });
@@ -35,7 +35,7 @@ test('runs a short benchmark and exports it', async ({ page }) => {
 });
 
 test('graphics options change the drawing buffer and tiles', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?scene=synthetic');
   const size = () => page.locator('canvas').evaluate((c: HTMLCanvasElement) => `${c.width}x${c.height}`);
   await expect.poll(size).toBe('1280x720');
   await page.getByLabel('Max resolution').selectOption('960x540');

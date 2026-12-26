@@ -1,10 +1,12 @@
-import { ROAD_WIDTH, TRACK, nearestTrack, trackPoint } from '@hydverse/sim';
+import { ROAD_WIDTH, TRACK, autopilot, nearestTrack, spawnState, trackPoint } from '@hydverse/sim';
 import * as THREE from 'three';
 import type { GraphicsSettings } from './settings';
+import type { GroundedState, World } from './world';
 
 /** SYNTHETIC TEST SCENE. Invented blocks around an invented loop, only for measuring rendering. */
 const TILE = 256;
 const HALF_WORLD = 512;
+const WORLD_LIMIT = 500;
 const HALF_TILE_DIAGONAL = (TILE * Math.SQRT2) / 2;
 
 function seededRandom(seed: number): () => number {
@@ -34,7 +36,9 @@ const COLORS: Record<MaterialName, string> = {
   ground: '#8d9a6d', road: '#4a4d52', dash: '#eeeae0', building: '#ffffff', trunk: '#6b4f3a', crown: '#4f7a45', lamp: '#6d7378',
 };
 
-export class SyntheticScene {
+export class SyntheticScene implements World {
+  readonly id = 'SYNTHETIC-M0';
+  readonly mapHash = null;
   readonly root = new THREE.Group();
   private readonly chunks: Chunk[] = [];
   private readonly meshes: { mesh: THREE.Mesh; name: MaterialName }[] = [];
@@ -56,6 +60,24 @@ export class SyntheticScene {
     const ground = new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2);
     this.addMesh(this.root, new THREE.Mesh(ground), 'ground');
     this.buildMeshes();
+  }
+
+  spawn(): GroundedState {
+    return { ...spawnState(), y: 0.05 };
+  }
+
+  autopilot = autopilot;
+
+  heightAt(x: number, z: number): number | null {
+    return Math.max(Math.abs(x), Math.abs(z)) < WORLD_LIMIT ? 0.05 : null;
+  }
+
+  onRoad(s: GroundedState): boolean {
+    return nearestTrack(s.x, s.z).distance < ROAD_WIDTH / 2;
+  }
+
+  place(): null {
+    return null;
   }
 
   private chunkAt(x: number, z: number): Chunk {

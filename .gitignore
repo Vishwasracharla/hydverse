@@ -8,3 +8,9 @@ artifacts/
 *.tsbuildinfo
 test-results/
 playwright-report/
+
+maps/*/.cache/
+apps/web/public/maps/
+.venv/
+__pycache__/
+.pytest_cache/
