@@ -1,21 +1,22 @@
 # HYDverse build record
 
-M0, M1 and M2 are built and measured on the owner's laptop. You can drive a car or motorbike and walk in the real Durgam Cheruvu bridge corridor. Multiplayer and voice do not exist yet.
+M0 to M3 are built and measured on the owner's laptop. You can drive a car or motorbike and walk in the real Durgam Cheruvu bridge corridor, alone or with friends in a private room. Voice does not exist yet.
 
 | Milestone | Status | Evidence needed |
 |---|---|---|
 | M0 Laptop | Target met on 2026-12-26 (synthetic scene) | Session 1 below. Repeat on the real scene in M2 |
 | M1 Geography | Automated checks pass on 2026-12-26. Human recognition test pending | Session 2 below |
 | M2 Driving | Simulated laps, browser tests and FPS pass on 2026-12-26. Human playtest pending | Session 3 below |
-| M3 Multiplayer | Pending | Two devices, seat races and isolation |
+| M3 Multiplayer | Automated checks pass on 2026-12-26 with separate browsers on one laptop. Two-device test pending | Session 4 below |
 | M4 Voice | Pending | Three clients, blocked listener and revocation timing |
 | M5 Pilot | Pending | Private tests, deployment and measured capacity |
 | M6 City | Pending | District coverage and regression evidence |
 
 ## Next action
 
-1. Owner: drive both vehicles over the bridge and comment on the handling. Confirm the place is recognizable (M1 gate). Let a friend try it without help (M2 gate).
-2. M3: Colyseus room with an invite code that runs the same GameSim on the server.
+1. Owner: run `pnpm play:lan` and join from a second device. Drive together, then swap seats (M3 gate).
+2. Owner: comment on the handling and confirm the place is recognizable (M1 and M2 gates).
+3. M4: proximity voice.
 
 ## Session entry template
 
@@ -157,3 +158,43 @@ Replays: artifacts/replay (local, ignored by git).
 - The V key for talking arrives with voice in M4.
 - Distant tiles use plain walls and no road paint. There are no separate low-detail meshes.
 - No sound, traffic or pedestrians.
+
+## Session 4: 2026-12-26, M3
+
+**Changed:** apps/server (Colyseus room, web files and health page on one port), packages/protocol (messages, input queue, prediction), packages/sim (client steps, world start-up fix), apps/web (rooms, invite panel, friends' avatars, name tags, map pins), tools/build-info.mjs.
+
+**Commands and results**
+
+| Command | Result |
+|---|---|
+| pnpm typecheck | Pass |
+| pnpm test | 84 passed, 15 of them against a running server |
+| pnpm test:laps | Pass |
+| pnpm map:test | 11 passed |
+| pnpm test:e2e | 15 passed, headless, behaviour only |
+| pnpm bench | Pass, single player |
+
+**Gate evidence, one laptop:** two separate browser contexts joined by link, saw each other, and rode in one car as driver and passenger. A third in another room saw neither. Two physical devices have not been tried.
+
+**Also tested:** two players pressing for the same seat, dropping out while driving, returning within the grace period, losing the seat after it, reloading the page, expired invites, wrong codes, version and map mismatches, stale and repeated input, forged positions and seats, floods, and a server that is not running.
+
+**With a simulated 100 ms round trip:** the car responded in 40 to 51 ms over three runs. The driver's view never jumped by more than 3 cm, and driver, passenger and server agreed to within 10 cm after stopping. Each key press reached the server and came back in about 136 to 143 ms, including queueing.
+
+**Server load:** room steps took 0.8 ms at p95 with 2 and with 8 players, against 16.7 ms available. Snapshots run at 20 a second, about 5 KB/s per player with 2 players and 11 KB/s with 8, measured as JSON.
+
+**Benchmark:** same machine, window and preset as session 1. Build 6eaf16c, car, single player: median 59.9 FPS, p95 16.7 ms, slowest 16.8 ms, no hitches over 100 ms.
+
+**In a room:** 15 s in installed Chrome on the same laptop, one player and the server together: median 16.7 ms a frame, p95 16.8 ms, slowest 22.9 ms. A short check, not the full benchmark. No friends were on screen.
+
+**Fixed on the way**
+
+- Two rooms opened at the same moment shared physics memory. Players in one could move players in the other, and closing either crashed the server. A test now covers it.
+- Driving keys did nothing after closing a panel with its button.
+
+**Limitations and unresolved tests**
+
+- `pnpm play:lan` has not been tried from a second device, and the firewall may need port 2567 opened.
+- Real networks with packet loss are untested. The 100 ms test had steady delay.
+- An unexpected server error would close every room, because rooms share one process. Rooms do not survive a restart.
+- Players do not collide with each other or get hit by vehicles.
+- No encryption or public hosting. That needs the owner's approval.
